@@ -1,0 +1,6 @@
+{
+  "name": "Fleet & HRGA Management Portal 2026",
+  "description": "Portal internal korporat untuk manajemen armada kendaraan, pemeriksaan kunci & STNK lapangan, operasional perawatan, legalitas & pajak, audit sistem lama, migrasi DB_FLEET_HRGA_2026, serta generator Google Apps Script.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

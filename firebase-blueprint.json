@@ -1,0 +1,420 @@
+{
+  "entities": {
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Master data kendaraan operasional dan box dapur.",
+      "type": "object",
+      "properties": {
+        "vehicle_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kode_aset": { "type": "string", "maxLength": 64 },
+        "nomor_polisi": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "nopol_lama": { "type": "string", "maxLength": 32 },
+        "nama_pt": { "type": "string", "maxLength": 120 },
+        "no_rangka": { "type": "string", "maxLength": 64 },
+        "no_mesin": { "type": "string", "maxLength": 64 },
+        "merk_tipe": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "jenis_kendaraan": { "type": "string", "maxLength": 80 },
+        "tahun_pembuatan": { "type": "number" },
+        "vendor_karoseri": { "type": "string", "maxLength": 120 },
+        "kapasitas": { "type": "string", "maxLength": 80 },
+        "lokasi_penempatan": { "type": "string", "maxLength": 120 },
+        "lokasi_fisik": { "type": "string", "maxLength": 120 },
+        "status_distribusi": { "type": "string", "maxLength": 120 },
+        "posisi_bpkb": { "type": "string", "maxLength": 80 },
+        "pic_nama": { "type": "string", "maxLength": 120 },
+        "pic_jabatan": { "type": "string", "maxLength": 120 },
+        "status_operasional": { "type": "string", "enum": ["Aktif", "Standby Pool", "Bengkel", "Bermasalah", "Cadangan", "Nonaktif"] },
+        "status_kunci_cadangan": { "type": "string", "enum": ["Tersedia", "Tidak tersedia", "Dalam proses pengadaan", "Hilang", "Belum diperiksa"] },
+        "lokasi_stnk": { "type": "string", "enum": ["Kantor", "Manajemen", "SPPI", "Dibawa Unit", "Tidak Diketahui"] },
+        "km_terakhir": { "type": "number" },
+        "tgl_periksa_terakhir": { "type": "string", "maxLength": 32 },
+        "is_archived": { "type": "boolean" },
+        "updated_at": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vehicle_id", "nomor_polisi", "merk_tipe", "status_operasional", "status_kunci_cadangan", "is_archived", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "Inspection": {
+      "title": "Inspection",
+      "description": "Riwayat pemeriksaan aktual kunci, STNK, dan odometer.",
+      "type": "object",
+      "properties": {
+        "inspect_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicle_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tgl_pemeriksaan": { "type": "string", "maxLength": 32 },
+        "petugas_email": { "type": "string", "maxLength": 160 },
+        "petugas_nama": { "type": "string", "maxLength": 120 },
+        "km_aktual": { "type": "number" },
+        "kondisi_fisik": { "type": "string", "maxLength": 64 },
+        "stnk_tersedia": { "type": "string", "maxLength": 32 },
+        "lokasi_stnk": { "type": "string", "maxLength": 64 },
+        "kunci_utama_ada": { "type": "string", "maxLength": 32 },
+        "kunci_cadangan_ada": { "type": "string", "maxLength": 32 },
+        "jumlah_kunci": { "type": "number" },
+        "kondisi_kunci": { "type": "string", "maxLength": 64 },
+        "lokasi_simpan_kunci": { "type": "string", "maxLength": 160 },
+        "status_kunci_cadangan": { "type": "string", "maxLength": 64 },
+        "kondisi_ban": { "type": "string", "maxLength": 64 },
+        "kondisi_body": { "type": "string", "maxLength": 64 },
+        "kondisi_mesin": { "type": "string", "maxLength": 64 },
+        "kondisi_air_radiator": { "type": "string", "maxLength": 64 },
+        "kebersihan_mobil": { "type": "string", "maxLength": 64 },
+        "kondisi_kelistrikan_lampu": { "type": "string", "maxLength": 64 },
+        "kondisi_rem_kaki": { "type": "string", "maxLength": 64 },
+        "kelengkapan_darurat": { "type": "string", "maxLength": 64 },
+        "catatan": { "type": "string", "maxLength": 1000 },
+        "foto_drive_url": { "type": "string", "maxLength": 500 },
+        "created_at": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inspect_id", "vehicle_id", "tgl_pemeriksaan", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "KeyHistory": {
+      "title": "KeyHistory",
+      "description": "Log perubahan status kunci cadangan.",
+      "type": "object",
+      "properties": {
+        "key_log_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicle_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inspect_id": { "type": "string", "maxLength": 64 },
+        "tgl_perubahan": { "type": "string", "maxLength": 64 },
+        "status_sebelumnya": { "type": "string", "maxLength": 64 },
+        "status_baru": { "type": "string", "maxLength": 64 },
+        "jumlah_kunci": { "type": "number" },
+        "lokasi_penyimpanan": { "type": "string", "maxLength": 160 },
+        "petugas": { "type": "string", "maxLength": 120 },
+        "keterangan": { "type": "string", "maxLength": 1000 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key_log_id", "vehicle_id", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "KmLog": {
+      "title": "KmLog",
+      "description": "Riwayat pencatatan odometer kendaraan.",
+      "type": "object",
+      "properties": {
+        "km_log_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicle_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tgl_catat": { "type": "string", "maxLength": 32 },
+        "km_nilai": { "type": "number" },
+        "sumber_modul": { "type": "string", "maxLength": 64 },
+        "ref_transaksi_id": { "type": "string", "maxLength": 64 },
+        "petugas": { "type": "string", "maxLength": 120 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["km_log_id", "vehicle_id", "km_nilai", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "Legality": {
+      "title": "Legality",
+      "description": "Dokumen legalitas STNK, BPKB, KIR, dan Asuransi.",
+      "type": "object",
+      "properties": {
+        "legal_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicle_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jenis_dokumen": { "type": "string", "maxLength": 64 },
+        "nomor_dokumen": { "type": "string", "maxLength": 120 },
+        "vendor_penerbit": { "type": "string", "maxLength": 120 },
+        "tgl_terbit": { "type": "string", "maxLength": 32 },
+        "tgl_jatuh_tempo": { "type": "string", "maxLength": 32 },
+        "lokasi_fisik": { "type": "string", "maxLength": 120 },
+        "status_dokumen": { "type": "string", "maxLength": 64 },
+        "drive_file_url": { "type": "string", "maxLength": 500 },
+        "catatan": { "type": "string", "maxLength": 1000 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["legal_id", "vehicle_id", "jenis_dokumen", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "VehicleTax": {
+      "title": "VehicleTax",
+      "description": "Jadwal pajak tahunan dan 5 tahunan kendaraan.",
+      "type": "object",
+      "properties": {
+        "tax_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicle_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jenis_pajak": { "type": "string", "maxLength": 64 },
+        "periode_tahun": { "type": "number" },
+        "bulan_dana": { "type": "string", "maxLength": 32 },
+        "tgl_jatuh_tempo": { "type": "string", "maxLength": 32 },
+        "nominal_estimasi": { "type": "number" },
+        "nominal_realisasi": { "type": "number" },
+        "status_permintaan_dana": { "type": "string", "maxLength": 64 },
+        "tgl_bayar": { "type": "string", "maxLength": 32 },
+        "bukti_drive_url": { "type": "string", "maxLength": 500 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tax_id", "vehicle_id", "jenis_pajak", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "ServiceRecord": {
+      "title": "ServiceRecord",
+      "description": "Catatan servis rutin, ganti oli, dan perbaikan.",
+      "type": "object",
+      "properties": {
+        "service_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicle_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tgl_servis": { "type": "string", "maxLength": 32 },
+        "kategori": { "type": "string", "maxLength": 64 },
+        "bengkel": { "type": "string", "maxLength": 160 },
+        "km_servis": { "type": "number" },
+        "km_berikutnya": { "type": "number" },
+        "tgl_servis_berikutnya": { "type": "string", "maxLength": 32 },
+        "total_biaya": { "type": "number" },
+        "status_servis": { "type": "string", "maxLength": 64 },
+        "case_id": { "type": "string", "maxLength": 64 },
+        "catatan": { "type": "string", "maxLength": 1000 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["service_id", "vehicle_id", "tgl_servis", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "ServiceDetail": {
+      "title": "ServiceDetail",
+      "description": "Rincian item sparepart, oli, dan jasa servis.",
+      "type": "object",
+      "properties": {
+        "detail_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "service_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jenis_item": { "type": "string", "maxLength": 64 },
+        "nama_item": { "type": "string", "maxLength": 200 },
+        "qty": { "type": "number" },
+        "harga_satuan": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["detail_id", "service_id", "nama_item", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "VehicleCase": {
+      "title": "VehicleCase",
+      "description": "Laporan insiden, kecelakaan, dan kerusakan kendaraan.",
+      "type": "object",
+      "properties": {
+        "case_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicle_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tgl_kejadian": { "type": "string", "maxLength": 32 },
+        "kategori_case": { "type": "string", "maxLength": 64 },
+        "jalur_penanganan": { "type": "string", "maxLength": 80 },
+        "pic_driver": { "type": "string", "maxLength": 120 },
+        "kronologi": { "type": "string", "maxLength": 1500 },
+        "tingkat_keparahan": { "type": "string", "maxLength": 64 },
+        "status_case": { "type": "string", "maxLength": 64 },
+        "estimasi_biaya": { "type": "number" },
+        "service_id": { "type": "string", "maxLength": 64 },
+        "foto_drive_url": { "type": "string", "maxLength": 500 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["case_id", "vehicle_id", "tgl_kejadian", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "ReplacementLoan": {
+      "title": "ReplacementLoan",
+      "description": "Peminjaman unit pengganti atau unit spare.",
+      "type": "object",
+      "properties": {
+        "loan_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicle_id": { "type": "string", "maxLength": 64 },
+        "case_id": { "type": "string", "maxLength": 64 },
+        "unit_pengganti_info": { "type": "string", "maxLength": 200 },
+        "lokasi_asal": { "type": "string", "maxLength": 120 },
+        "lokasi_tujuan": { "type": "string", "maxLength": 120 },
+        "peminjam_nama": { "type": "string", "maxLength": 120 },
+        "tgl_pinjam": { "type": "string", "maxLength": 32 },
+        "tgl_kembali_rencana": { "type": "string", "maxLength": 32 },
+        "tgl_kembali_aktual": { "type": "string", "maxLength": 32 },
+        "km_keluar": { "type": "number" },
+        "km_kembali": { "type": "number" },
+        "status_pinjam": { "type": "string", "maxLength": 64 },
+        "catatan": { "type": "string", "maxLength": 1000 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loan_id", "unit_pengganti_info", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "DocumentArchive": {
+      "title": "DocumentArchive",
+      "description": "Arsip tautan dokumen dan foto Google Drive.",
+      "type": "object",
+      "properties": {
+        "doc_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehicle_id": { "type": "string", "maxLength": 64 },
+        "ref_modul": { "type": "string", "maxLength": 64 },
+        "ref_id": { "type": "string", "maxLength": 64 },
+        "nama_file": { "type": "string", "maxLength": 200 },
+        "drive_file_id": { "type": "string", "maxLength": 128 },
+        "drive_url": { "type": "string", "maxLength": 500 },
+        "mime_type": { "type": "string", "maxLength": 80 },
+        "uploaded_by": { "type": "string", "maxLength": 160 },
+        "uploaded_at": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["doc_id", "nama_file", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Rekam jejak aktivitas perubahan data portal.",
+      "type": "object",
+      "properties": {
+        "audit_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "user_email": { "type": "string", "maxLength": 160 },
+        "user_role": { "type": "string", "maxLength": 32 },
+        "aksi": { "type": "string", "maxLength": 32 },
+        "modul": { "type": "string", "maxLength": 64 },
+        "target_id": { "type": "string", "maxLength": 64 },
+        "ringkasan_perubahan": { "type": "string", "maxLength": 1000 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["audit_id", "aksi", "modul", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "PortalUser": {
+      "title": "PortalUser",
+      "description": "Daftar profil pengguna portal dan peran RBAC (PII terisolasi).",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 160 },
+        "nama_lengkap": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["DEVELOPER", "HRGA", "MANAJEMEN", "DRIVER"] },
+        "unit_kerja": { "type": "string", "maxLength": 120 },
+        "is_active": { "type": "boolean" },
+        "updated_at": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "username", "role", "is_active", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "ReferenceItem": {
+      "title": "ReferenceItem",
+      "description": "Master pilihan dropdown lokasi penempatan, jenis unit, dan STNK.",
+      "type": "object",
+      "properties": {
+        "ref_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kategori": { "type": "string", "maxLength": 64 },
+        "nilai": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "urutan": { "type": "number" },
+        "is_active": { "type": "boolean" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ref_id", "kategori", "nilai", "is_active", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Konfigurasi parameter operasional portal.",
+      "type": "object",
+      "properties": {
+        "config_key": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "config_value": { "type": "string", "maxLength": 150000 },
+        "deskripsi": { "type": "string", "maxLength": 500 },
+        "updated_by": { "type": "string", "maxLength": 120 },
+        "updated_at": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["config_key", "config_value", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "PortalMeta": {
+      "title": "PortalMeta",
+      "description": "Metadata sinkronisasi Firestore portal.",
+      "type": "object",
+      "properties": {
+        "meta_id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vehiclesCount": { "type": "number" },
+        "lastSyncedBy": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["meta_id", "vehiclesCount", "ownerUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Koleksi master kendaraan."
+    },
+    "/inspections/{inspectId}": {
+      "schema": { "$ref": "#/entities/Inspection" },
+      "description": "Koleksi riwayat inspeksi kendaraan."
+    },
+    "/key_history/{keyLogId}": {
+      "schema": { "$ref": "#/entities/KeyHistory" },
+      "description": "Koleksi log perubahan kunci."
+    },
+    "/km_logs/{kmLogId}": {
+      "schema": { "$ref": "#/entities/KmLog" },
+      "description": "Koleksi log odometer."
+    },
+    "/legalities/{legalId}": {
+      "schema": { "$ref": "#/entities/Legality" },
+      "description": "Koleksi dokumen legalitas."
+    },
+    "/taxes/{taxId}": {
+      "schema": { "$ref": "#/entities/VehicleTax" },
+      "description": "Koleksi jadwal dan dana pajak."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceRecord" },
+      "description": "Koleksi riwayat servis."
+    },
+    "/service_details/{detailId}": {
+      "schema": { "$ref": "#/entities/ServiceDetail" },
+      "description": "Koleksi rincian item servis."
+    },
+    "/cases/{caseId}": {
+      "schema": { "$ref": "#/entities/VehicleCase" },
+      "description": "Koleksi case dan insiden."
+    },
+    "/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/ReplacementLoan" },
+      "description": "Koleksi peminjaman unit pengganti."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/DocumentArchive" },
+      "description": "Koleksi arsip dokumen Google Drive."
+    },
+    "/audit_logs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Koleksi log audit perubahan portal."
+    },
+    "/portal_users/{userId}": {
+      "schema": { "$ref": "#/entities/PortalUser" },
+      "description": "Koleksi profil RBAC pengguna portal (akses khusus admin)."
+    },
+    "/references/{refId}": {
+      "schema": { "$ref": "#/entities/ReferenceItem" },
+      "description": "Koleksi referensi dropdown lokasi penempatan dan tipe."
+    },
+    "/configs/{configKey}": {
+      "schema": { "$ref": "#/entities/SystemConfig" },
+      "description": "Koleksi konfigurasi portal."
+    },
+    "/portal_meta/{metaId}": {
+      "schema": { "$ref": "#/entities/PortalMeta" },
+      "description": "Metadata status sinkronisasi Firestore."
+    }
+  }
+}

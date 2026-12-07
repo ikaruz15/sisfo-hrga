@@ -1,0 +1,2843 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+  <title>Portal HRGA</title>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-dark: #172554;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --danger: #dc2626;
+      --warn: #d97706;
+      --ok: #16a34a;
+    }
+
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 32px; }
+
+    header {
+      background: var(--primary);
+      color: white;
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+    .brand-wrap { display: flex; align-items: center; gap: 10px; }
+    header h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.3px; }
+    .view-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.18);
+      color: #f8fafc;
+    }
+
+    .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .nav-tabs {
+      display: flex;
+      gap: 6px;
+      background: rgba(255,255,255,0.15);
+      padding: 4px;
+      border-radius: 8px;
+    }
+    .nav-btn {
+      background: transparent;
+      border: none;
+      color: white;
+      padding: 7px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      transition: 0.2s;
+      touch-action: manipulation;
+    }
+    .nav-btn.active { background: white; color: var(--primary); }
+
+    .mode-switch {
+      display: flex;
+      background: var(--primary-dark);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: #cbd5e1;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .mode-btn.active { background: #38bdf8; color: #0f172a; }
+
+    .btn-refresh {
+      background: rgba(255,255,255,0.15);
+      border: 1px solid rgba(255,255,255,0.25);
+      color: white;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .btn-refresh:hover { background: rgba(255,255,255,0.25); }
+    .btn-refresh.admin-active { background: #dc2626; border-color: #fca5a5; color: #ffffff; }
+
+    .container { max-width: 1280px; margin: 20px auto; padding: 0 16px; }
+    .hidden { display: none !important; }
+
+    .filter-bar {
+      background: var(--card);
+      padding: 12px 16px;
+      border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .filter-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1; }
+    .filter-group label { font-size: 13px; font-weight: 700; color: #334155; }
+    .filter-group select, .filter-group input {
+      padding: 8px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      background: #f8fafc;
+    }
+    .filter-group select { min-width: 190px; cursor: pointer; }
+    .filter-group input.search-input { min-width: 220px; flex: 1; max-width: 320px; font-weight: 500; }
+    .filter-info { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+    .sub-nav {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      margin-bottom: 16px;
+      padding-bottom: 4px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .sub-btn {
+      background: white;
+      border: 1px solid #cbd5e1;
+      padding: 8px 14px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      color: var(--text);
+      touch-action: manipulation;
+    }
+    .sub-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .stat-card {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      border-left: 4px solid var(--primary);
+    }
+    .stat-card.danger { border-left-color: var(--danger); }
+    .stat-card.warn { border-left-color: var(--warn); }
+    .stat-title { font-size: 12px; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+    .stat-value { font-size: 26px; font-weight: 800; margin-top: 4px; }
+
+    .budget-summary-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .budget-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .budget-box-label { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .budget-box-val { font-size: 15px; font-weight: 800; color: var(--primary); margin-top: 2px; }
+
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      margin-bottom: 16px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .card-header h3 { font-size: 16px; }
+    .header-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .header-controls select {
+      padding: 7px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #f8fafc;
+    }
+
+    .ref-banner {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      margin-bottom: 12px;
+      line-height: 1.45;
+    }
+    .sub-section-box {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .sub-section-title {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: var(--primary);
+      margin-bottom: 8px;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #1e293b;
+      margin-bottom: 10px;
+    }
+    .checkbox-row input[type="checkbox"] { width: auto; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    th { background: #f8fafc; font-weight: 700; color: #475569; white-space: nowrap; }
+
+    .mobile-list { display: none; flex-direction: column; gap: 10px; }
+    .m-item {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .m-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .m-nopol-loc { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .m-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 10px;
+      font-size: 12px;
+    }
+    .m-field-label { color: var(--muted); font-size: 11px; display: block; }
+    .m-field-val { font-weight: 600; color: var(--text); word-break: break-word; }
+    .m-field-full { grid-column: 1 / -1; }
+    .m-item-actions { margin-top: 10px; padding-top: 8px; border-top: 1px dashed #cbd5e1; display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+
+    .badge { padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; display: inline-block; white-space: nowrap; }
+    .bg-red { background: #fee2e2; color: var(--danger); }
+    .bg-yellow { background: #fef3c7; color: var(--warn); }
+    .bg-green { background: #dcfce7; color: var(--ok); }
+    .bg-blue { background: #e0f2fe; color: #0369a1; }
+    .loc-tag {
+      background: #eff6ff;
+      color: var(--primary);
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .btn-add {
+      background: var(--ok);
+      color: white;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+    .btn-add:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .btn-detail {
+      background: #eff6ff;
+      color: var(--primary);
+      border: 1px solid #bfdbfe;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+    .btn-detail:hover { background: #dbeafe; }
+
+    .btn-return {
+      background: #dcfce7;
+      color: #15803d;
+      border: 1px solid #86efac;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      touch-action: manipulation;
+    }
+    .btn-return:hover { background: #bbf7d0; }
+
+    .detail-items-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      background: #ffffff;
+      margin-top: 8px;
+    }
+    .detail-items-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+    }
+    .btn-mini {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 4px 9px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .btn-remove {
+      background: #fee2e2;
+      color: var(--danger);
+      border: 1px solid #fca5a5;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .detail-row-card {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      margin-bottom: 8px;
+    }
+    .detail-row-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      padding: 16px;
+    }
+    .modal-box {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 580px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal-box.wide { max-width: 840px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+    .form-group input, .form-group select, .form-group textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+    .soon-box {
+      text-align: center;
+      padding: 50px 20px;
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    }
+    .soon-tag {
+      background: #fef3c7;
+      color: #b45309;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: 12px;
+      display: inline-block;
+      margin-bottom: 12px;
+    }
+    .loader { text-align: center; padding: 40px; font-weight: 600; color: var(--muted); }
+    .error-box {
+      background: #fee2e2;
+      color: #991b1b;
+      padding: 16px;
+      border-radius: 10px;
+      text-align: center;
+      margin-top: 20px;
+      font-weight: 600;
+    }
+    .empty-row { text-align: center; color: var(--muted); font-style: italic; padding: 16px; }
+
+    .bottom-nav {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: white;
+      border-top: 1px solid var(--border);
+      z-index: 150;
+      box-shadow: 0 -2px 8px rgba(0,0,0,0.08);
+    }
+    .bottom-nav button {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 10px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .bottom-nav button.active {
+      color: var(--primary);
+      background: #eff6ff;
+      border-top: 2px solid var(--primary);
+    }
+
+    body.mode-mobile { padding-bottom: 76px; }
+    body.mode-mobile header { padding: 10px 14px; }
+    body.mode-mobile header h1 { font-size: 15px; }
+    body.mode-mobile .header-right .nav-tabs { display: none; }
+    body.mode-mobile .container { margin: 12px auto; padding: 0 12px; }
+    body.mode-mobile .filter-bar { padding: 10px 12px; border-radius: 10px; }
+    body.mode-mobile .filter-group { width: 100%; }
+    body.mode-mobile .filter-group select,
+    body.mode-mobile .filter-group input.search-input { flex: 1; min-width: 0; max-width: none; }
+    body.mode-mobile .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    body.mode-mobile .budget-summary-bar { grid-template-columns: 1fr; gap: 8px; }
+    body.mode-mobile .stat-card { padding: 12px; border-radius: 10px; }
+    body.mode-mobile .stat-value { font-size: 22px; }
+    body.mode-mobile .card { padding: 12px; border-radius: 10px; }
+    body.mode-mobile .card-header h3 { font-size: 14px; }
+    body.mode-mobile .btn-add { padding: 7px 11px; font-size: 12px; }
+    body.mode-mobile .table-wrap { display: none; }
+    body.mode-mobile .mobile-list { display: flex; }
+    body.mode-mobile .bottom-nav { display: flex; }
+    body.mode-mobile .modal { align-items: flex-end; padding: 0; }
+    body.mode-mobile .modal-box {
+      max-width: 100%;
+      border-radius: 18px 18px 0 0;
+      max-height: 88vh;
+      padding: 18px 16px 24px;
+    }
+    body.mode-mobile .soon-box { padding: 32px 16px; }
+    body.mode-mobile .soon-box .stats-grid { grid-template-columns: 1fr; }
+
+    body.mode-desktop { padding-bottom: 32px; }
+    body.mode-desktop .header-right .nav-tabs { display: flex; }
+    body.mode-desktop .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    body.mode-desktop .budget-summary-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    body.mode-desktop .table-wrap { display: block; }
+    body.mode-desktop .mobile-list { display: none !important; }
+    body.mode-desktop .bottom-nav { display: none !important; }
+    body.mode-desktop .modal { align-items: center; padding: 16px; }
+    body.mode-desktop .modal-box { max-width: 580px; border-radius: 12px; }
+    body.mode-desktop .modal-box.wide { max-width: 840px; }
+
+    @media (max-width: 768px) {
+      body:not(.mode-desktop) { padding-bottom: 76px; }
+      body:not(.mode-desktop) header { padding: 10px 14px; }
+      body:not(.mode-desktop) header h1 { font-size: 15px; }
+      body:not(.mode-desktop) .header-right .nav-tabs { display: none; }
+      body:not(.mode-desktop) .container { margin: 12px auto; padding: 0 12px; }
+      body:not(.mode-desktop) .filter-bar { padding: 10px 12px; border-radius: 10px; }
+      body:not(.mode-desktop) .filter-group { width: 100%; }
+      body:not(.mode-desktop) .filter-group select,
+      body:not(.mode-desktop) .filter-group input.search-input { flex: 1; min-width: 0; max-width: none; }
+      body:not(.mode-desktop) .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+      body:not(.mode-desktop) .budget-summary-bar { grid-template-columns: 1fr; gap: 8px; }
+      body:not(.mode-desktop) .stat-card { padding: 12px; border-radius: 10px; }
+      body:not(.mode-desktop) .stat-value { font-size: 22px; }
+      body:not(.mode-desktop) .card { padding: 12px; border-radius: 10px; }
+      body:not(.mode-desktop) .card-header h3 { font-size: 14px; }
+      body:not(.mode-desktop) .btn-add { padding: 7px 11px; font-size: 12px; }
+      body:not(.mode-desktop) .table-wrap { display: none; }
+      body:not(.mode-desktop) .mobile-list { display: flex; }
+      body:not(.mode-desktop) .bottom-nav { display: flex; }
+      body:not(.mode-desktop) .modal { align-items: flex-end; padding: 0; }
+      body:not(.mode-desktop) .modal-box {
+        max-width: 100%;
+        border-radius: 18px 18px 0 0;
+        max-height: 88vh;
+        padding: 18px 16px 24px;
+      }
+      body:not(.mode-desktop) .soon-box { padding: 32px 16px; }
+      body:not(.mode-desktop) .soon-box .stats-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand-wrap">
+    <h1>PORTAL HRGA</h1>
+    <span class="view-badge" id="active-layout-badge">Desktop View</span>
+  </div>
+
+  <div class="header-right">
+    <div class="nav-tabs">
+      <button class="nav-btn active" data-tab="ga" onclick="switchMainTab('ga', this)">Dashboard GA</button>
+      <button class="nav-btn" data-tab="hr" onclick="switchMainTab('hr', this)">Dashboard HR</button>
+    </div>
+
+    <div class="mode-switch" title="Pilih mode tampilan">
+      <button type="button" class="mode-btn active" data-mode="auto" onclick="setLayoutMode('auto', this)">Auto</button>
+      <button type="button" class="mode-btn" data-mode="mobile" onclick="setLayoutMode('mobile', this)">Mobile</button>
+      <button type="button" class="mode-btn" data-mode="desktop" onclick="setLayoutMode('desktop', this)">Desktop</button>
+    </div>
+
+    <button type="button" class="btn-refresh" id="btn-admin-mode" onclick="toggleAdminMode()" title="Aktifkan/nonaktifkan mode hapus data admin">Mode Admin: OFF</button>
+    <button type="button" class="btn-refresh" onclick="loadData(true)" title="Muat ulang data terbaru dari Spreadsheet">Refresh</button>
+  </div>
+</header>
+
+<div class="container">
+  <div id="loading" class="loader">Memuat database dari Google Sheets...</div>
+  <div id="error-msg" class="error-box hidden"></div>
+
+  <div id="view-ga" class="hidden">
+    <div class="filter-bar">
+      <div class="filter-group">
+        <label for="filter-lokasi">Lokasi:</label>
+        <select id="filter-lokasi" onchange="onLocationFilterChange(this.value)">
+          <option value="ALL">Semua Lokasi</option>
+        </select>
+
+        <label for="filter-search">Cari:</label>
+        <input type="search" id="filter-search" class="search-input" placeholder="Ketik Nopol, Merk, PIC, Bengkel, Vendor..." oninput="onSearchFilterChange(this.value)">
+      </div>
+      <div class="filter-info" id="filter-status-text">Menampilkan seluruh lokasi</div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-title">Total Armada</div>
+        <div class="stat-value" id="stat-unit">0</div>
+      </div>
+      <div class="stat-card danger">
+        <div class="stat-title">Pajak / KIR / Asuransi Tempo</div>
+        <div class="stat-value" id="stat-pajak" style="color:var(--danger)">0</div>
+      </div>
+      <div class="stat-card warn">
+        <div class="stat-title">Jadwal Ganti Oli</div>
+        <div class="stat-value" id="stat-oli" style="color:var(--warn)">0</div>
+      </div>
+      <div class="stat-card danger">
+        <div class="stat-title">Insiden / Case Aktif</div>
+        <div class="stat-value" id="stat-case" style="color:var(--danger)">0</div>
+      </div>
+    </div>
+
+    <div class="sub-nav">
+      <button class="sub-btn active" data-sub="alert" onclick="switchSubTab('alert', this)">Peringatan & Jadwal</button>
+      <button class="sub-btn" data-sub="kendaraan" onclick="switchSubTab('kendaraan', this)">Master Kendaraan</button>
+      <button class="sub-btn" data-sub="legalitas" onclick="switchSubTab('legalitas', this)">STNK, KIR & Asuransi</button>
+      <button class="sub-btn" data-sub="servis_case" onclick="switchSubTab('servis_case', this)">Servis, Insiden & Case Unit</button>
+      <button class="sub-btn" data-sub="ceklis" onclick="switchSubTab('ceklis', this)">Ceklis Aktual</button>
+      <button class="sub-btn" data-sub="peminjaman" onclick="switchSubTab('peminjaman', this)">Peminjaman Spare</button>
+    </div>
+
+    <div id="sub-alert">
+      <div class="card">
+        <div class="card-header"><h3>Perlu Perpanjangan (STNK Tahunan / NOPOL 5 Tahunan / KIR / Asuransi)</h3></div>
+        <div class="table-wrap">
+          <table id="tbl-alert-pajak">
+            <thead>
+              <tr><th>Nopol</th><th>Lokasi</th><th>Dokumen</th><th>Jatuh Tempo</th><th>Sisa Hari</th><th>Permintaan Dana</th><th>Status</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="mobile-list" id="m-list-alert-pajak"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3>Jadwal Ganti Oli & Servis Terdekat</h3></div>
+        <div class="table-wrap">
+          <table id="tbl-alert-oli">
+            <thead>
+              <tr><th>Nopol</th><th>Lokasi</th><th>Kategori</th><th>Target Tgl</th><th>Target KM</th><th>Status</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="mobile-list" id="m-list-alert-oli"></div>
+      </div>
+    </div>
+
+    <div id="sub-kendaraan" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <h3>Data Master Kendaraan</h3>
+          <div class="header-controls">
+            <select id="filter-kunci-master" onchange="onKunciMasterFilterChange(this.value)" title="Filter Status Kunci Cadangan">
+              <option value="ALL">Semua Kunci Cadangan</option>
+              <option value="ADA">Ada / Lengkap</option>
+              <option value="PERLU_CEK">Belum Dicek / Bermasalah</option>
+            </select>
+            <button class="btn-add" onclick="openModal('kendaraan')">+ Tambah Unit</button>
+          </div>
+        </div>
+
+        <div class="budget-summary-bar">
+          <div class="budget-box">
+            <div class="budget-box-label">Total Unit Tampil</div>
+            <div class="budget-box-val" id="sum-master-total">0</div>
+          </div>
+          <div class="budget-box">
+            <div class="budget-box-label">Kunci Cadangan Ada / Lengkap</div>
+            <div class="budget-box-val" id="sum-master-kunci-ok" style="color:var(--ok)">0</div>
+          </div>
+          <div class="budget-box">
+            <div class="budget-box-label">Kunci Belum Dicek / Perlu Tindakan</div>
+            <div class="budget-box-val" id="sum-master-kunci-warn" style="color:var(--warn)">0</div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table id="tbl-kendaraan">
+            <thead>
+              <tr><th>Nopol Aktif</th><th>Lokasi Aktif</th><th>Merk/Tipe</th><th>KM Terkini</th><th>Kunci Cadangan</th><th>PIC</th><th>BPKB</th><th>Aksi Cepat</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="mobile-list" id="m-list-kendaraan"></div>
+      </div>
+    </div>
+
+    <div id="sub-legalitas" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <h3>Jatuh Tempo Sejajar per Nopol (STNK Tahunan, NOPOL 5 Tahunan, KIR, Asuransi)</h3>
+          <div class="header-controls">
+            <select id="filter-bulan-dana" onchange="onBulanDanaChange(this.value)" title="Filter Bulan Permintaan Dana">
+              <option value="ALL">Semua Bulan Dana</option>
+            </select>
+            <button class="btn-add" onclick="openModal('legalitas')">+ Input / Update Nopol</button>
+          </div>
+        </div>
+
+        <div class="budget-summary-bar">
+          <div class="budget-box">
+            <div class="budget-box-label">Total Biaya STNK</div>
+            <div class="budget-box-val" id="sum-biaya-stnk">Rp 0</div>
+          </div>
+          <div class="budget-box">
+            <div class="budget-box-label">Total Biaya Pajak</div>
+            <div class="budget-box-val" id="sum-biaya-pajak">Rp 0</div>
+          </div>
+          <div class="budget-box">
+            <div class="budget-box-label">Akumulasi Budget</div>
+            <div class="budget-box-val" id="sum-akumulasi-budget">Rp 0</div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table id="tbl-legalitas">
+            <thead>
+              <tr>
+                <th>Nopol</th>
+                <th>Lokasi</th>
+                <th>STNK Tahunan</th>
+                <th>NOPOL 5 Tahunan</th>
+                <th>KIR</th>
+                <th>Asuransi</th>
+                <th>Biaya STNK</th>
+                <th>Biaya Pajak</th>
+                <th>Akumulasi Budget</th>
+                <th>Permintaan Dana</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="mobile-list" id="m-list-legalitas"></div>
+      </div>
+    </div>
+
+    <div id="sub-servis_case" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <h3>Servis, Karoseri, Stiker & Insiden / Case Unit</h3>
+          <div class="header-controls">
+            <select id="filter-tipe-gabungan" onchange="onTipeGabunganChange(this.value)" title="Filter Jenis Entri">
+              <option value="ALL">Semua (Servis & Case)</option>
+              <option value="AKTIF_CASE">Insiden / Case Aktif (Open / On Progress)</option>
+              <option value="KLAIM_ASURANSI">Jalur Klaim Asuransi</option>
+              <option value="NON_ASURANSI_CASE">Insiden / Case Non-Asuransi</option>
+              <option value="SERVIS_KAROSERI">Perawatan, Karoseri & Stiker</option>
+            </select>
+            <button class="btn-add" onclick="openModal('gabungan')">+ Input Baru</button>
+          </div>
+        </div>
+
+        <div class="ref-banner">
+          <b>1 Form Terpadu:</b> Pilih alur saat input—<b>Perawatan / Karoseri / Stiker</b>, <b>Insiden / Laka Kecil / Kerusakan</b>, atau <b>Kecelakaan (Klaim Asuransi)</b>. Kecelakaan dengan asuransi otomatis masuk jalur <b>Klaim Asuransi</b> dan bisa langsung mencatat perbaikan bengkel tanpa input ganda.
+        </div>
+
+        <div class="budget-summary-bar">
+          <div class="budget-box">
+            <div class="budget-box-label">Total Catatan</div>
+            <div class="budget-box-val" id="sum-gabungan-total">0</div>
+          </div>
+          <div class="budget-box">
+            <div class="budget-box-label">Insiden / Case Aktif</div>
+            <div class="budget-box-val" id="sum-gabungan-aktif" style="color:var(--danger)">0</div>
+          </div>
+          <div class="budget-box">
+            <div class="budget-box-label">Klaim Asuransi</div>
+            <div class="budget-box-val" id="sum-gabungan-asuransi" style="color:var(--primary)">0</div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table id="tbl-gabungan">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Nopol</th>
+                <th>Lokasi</th>
+                <th>Tipe / Kategori</th>
+                <th>Jalur / PIC / KM</th>
+                <th>Bengkel / Kronologi</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="mobile-list" id="m-list-gabungan"></div>
+      </div>
+    </div>
+
+    <div id="sub-ceklis" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <h3>Ceklis Aktual Unit vs Data Sistem</h3>
+          <div class="header-controls">
+            <select id="filter-kesesuaian" onchange="onKesesuaianChange(this.value)" title="Filter Kesesuaian Data">
+              <option value="ALL">Semua Kesesuaian</option>
+              <option value="Sesuai">Sesuai</option>
+              <option value="Selisih Data">Selisih Data</option>
+            </select>
+            <button class="btn-add" onclick="openModal('ceklis')">+ Input Ceklis Aktual</button>
+          </div>
+        </div>
+
+        <div class="budget-summary-bar">
+          <div class="budget-box">
+            <div class="budget-box-label">Total Ceklis Tercatat</div>
+            <div class="budget-box-val" id="sum-ceklis-total">0</div>
+          </div>
+          <div class="budget-box">
+            <div class="budget-box-label">Terparkir / Belum Digunakan</div>
+            <div class="budget-box-val" id="sum-ceklis-parkir" style="color:var(--warn)">0</div>
+          </div>
+          <div class="budget-box">
+            <div class="budget-box-label">Selisih Data vs Aktual</div>
+            <div class="budget-box-val" id="sum-ceklis-selisih" style="color:var(--danger)">0</div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table id="tbl-ceklis">
+            <thead>
+              <tr>
+                <th>Tgl Cek</th>
+                <th>Nopol</th>
+                <th>Lokasi Aktual</th>
+                <th>Status Operasional</th>
+                <th>Fisik & Kelengkapan</th>
+                <th>KM Aktual</th>
+                <th>Petugas</th>
+                <th>Kesesuaian</th>
+                <th>Catatan</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="mobile-list" id="m-list-ceklis"></div>
+      </div>
+    </div>
+
+    <div id="sub-peminjaman" class="hidden">
+      <div class="card">
+        <div class="card-header">
+          <h3>Peminjaman Mobil Spare (Dapur Belum Aktif → Bengkel Aktif)</h3>
+          <div class="header-controls">
+            <select id="filter-status-pinjam" onchange="onStatusPinjamChange(this.value)" title="Filter Status Peminjaman">
+              <option value="ALL">Semua Status</option>
+              <option value="Dipinjam">Sedang Dipinjam</option>
+              <option value="Dikembalikan">Sudah Dikembalikan</option>
+            </select>
+            <button class="btn-add" onclick="openModal('peminjaman')">+ Input Peminjaman</button>
+          </div>
+        </div>
+
+        <div class="ref-banner">
+          <b>Sinkronisasi Otomatis:</b> Mobil spare dengan status <b>Dipinjam</b> otomatis terbaca berada di <b>Lokasi Tujuan</b> (dapur aktif yang unitnya masuk bengkel) dan menampilkan badge <b>DIPINJAM</b>. Setelah <b>Dikembalikan</b>, unit kembali ke lokasi asalnya.
+        </div>
+
+        <div class="budget-summary-bar">
+          <div class="budget-box">
+            <div class="budget-box-label">Total Riwayat Pinjam</div>
+            <div class="budget-box-val" id="sum-pinjam-total">0</div>
+          </div>
+          <div class="budget-box">
+            <div class="budget-box-label">Unit Spare Aktif Dipinjam</div>
+            <div class="budget-box-val" id="sum-pinjam-aktif" style="color:var(--warn)">0</div>
+          </div>
+          <div class="budget-box">
+            <div class="budget-box-label">Sudah Dikembalikan</div>
+            <div class="budget-box-val" id="sum-pinjam-kembali" style="color:var(--ok)">0</div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table id="tbl-peminjaman">
+            <thead>
+              <tr>
+                <th>Tgl Mulai</th>
+                <th>Unit Spare</th>
+                <th>Lokasi Asal</th>
+                <th>Unit Digantikan</th>
+                <th>Lokasi Tujuan</th>
+                <th>PIC Peminjam</th>
+                <th>Tgl Kembali</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="mobile-list" id="m-list-peminjaman"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-hr" class="hidden">
+    <div class="soon-box">
+      <span class="soon-tag">COMING SOON — TAHAP 2</span>
+      <h2 style="margin-bottom: 10px;">Dashboard HR & Operasional MBG</h2>
+      <p style="color: #64748b; max-width: 500px; margin: 0 auto 24px auto;">Modul ini sedang disiapkan dan akan segera aktif begitu database spreadsheet HR selesai dikompilasi.</p>
+      <div class="stats-grid" style="text-align: left; max-width: 750px; margin: 0 auto;">
+        <div class="stat-card warn"><div class="stat-title">Modul 1</div><div style="font-weight:700; margin-top:4px;">Evaluasi Dapur (2 Mingguan)</div></div>
+        <div class="stat-card warn"><div class="stat-title">Modul 2</div><div style="font-weight:700; margin-top:4px;">Tracking Case MBG</div></div>
+        <div class="stat-card warn"><div class="stat-title">Modul 3</div><div style="font-weight:700; margin-top:4px;">Notulensi Meeting Direksi</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<datalist id="nopol-datalist"></datalist>
+
+<nav class="bottom-nav" aria-label="Navigasi Mobile">
+  <button type="button" class="active" data-tab="ga" onclick="switchMainTab('ga', this)">Dashboard GA</button>
+  <button type="button" class="btn-hr-nav" data-tab="hr" onclick="switchMainTab('hr', this)">Dashboard HR</button>
+</nav>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-box" id="modal-box-el">
+    <h3 id="modal-title" style="margin-bottom: 14px;">Tambah Data</h3>
+    <div id="modal-body-custom"></div>
+    <form id="dynamic-form" onsubmit="submitForm(event)"></form>
+  </div>
+</div>
+
+<script>
+  let db = {
+    kendaraan: [],
+    legalitas: [],
+    servis: [],
+    detailServis: [],
+    cases: [],
+    ceklisAktual: [],
+    peminjamanSpare: [],
+    hr: []
+  };
+  let selectedLocation = 'ALL';
+  let selectedBulanDana = 'ALL';
+  let selectedKesesuaian = 'ALL';
+  let selectedStatusPinjam = 'ALL';
+  let selectedTipeGabungan = 'ALL';
+  let selectedKunciMaster = 'ALL';
+  let searchQuery = '';
+  let searchDebounceTimer = null;
+  let showAllMobileItems = false;
+  let currentFormType = '';
+  let activeReturnPinjam = null;
+  let activeKunciNopol = '';
+  let activeKmNopol = '';
+  let layoutPreference = 'auto';
+  let isAdminMode = false;
+  let adminPinValue = '';
+  let latestRenderedGabungan = [];
+
+  window.addEventListener('DOMContentLoaded', () => {
+    applyLayoutMode();
+    syncAdminButtonLabel();
+    loadData(false);
+  });
+  window.addEventListener('resize', () => {
+    applyLayoutMode();
+    renderAll();
+  });
+
+  function detectIsMobile() {
+    if (layoutPreference === 'mobile') return true;
+    if (layoutPreference === 'desktop') return false;
+    const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    return window.innerWidth <= 768 || (coarsePointer && window.innerWidth <= 900);
+  }
+
+  function setLayoutMode(mode, btn) {
+    layoutPreference = mode;
+    showAllMobileItems = false;
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    if (btn) btn.classList.add('active');
+    applyLayoutMode();
+    renderAll();
+  }
+
+  function applyLayoutMode() {
+    document.body.classList.remove('mode-mobile', 'mode-desktop');
+    if (layoutPreference === 'mobile') {
+      document.body.classList.add('mode-mobile');
+    } else if (layoutPreference === 'desktop') {
+      document.body.classList.add('mode-desktop');
+    }
+    const isMobileNow = detectIsMobile();
+    document.getElementById('active-layout-badge').innerText = isMobileNow ? 'Mobile View' : 'Desktop View';
+  }
+
+  function getFieldFlexible(row, candidates) {
+    if (!row || typeof row !== 'object') return '';
+    for (const key of candidates) {
+      if (row[key] !== undefined && row[key] !== null && String(row[key]).trim() !== '') {
+        return row[key];
+      }
+    }
+    const normalizedMap = {};
+    Object.keys(row).forEach(k => {
+      const normKey = k.toString().toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!(normKey in normalizedMap) || String(row[k]).trim() !== '') {
+        normalizedMap[normKey] = row[k];
+      }
+    });
+    for (const cand of candidates) {
+      const normCand = cand.toString().toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (normalizedMap[normCand] !== undefined && String(normalizedMap[normCand]).trim() !== '') {
+        return normalizedMap[normCand];
+      }
+    }
+    return '';
+  }
+
+  function parseCurrency(val) {
+    if (typeof val === 'number') return isFinite(val) ? val : 0;
+    let str = (val || '0').toString().trim();
+    if (!str) return 0;
+    str = str.replace(/[^0-9.,-]/g, '');
+    if (str.includes(',') && str.includes('.')) {
+      str = str.replace(/\./g, '').replace(',', '.');
+    } else if (str.includes('.')) {
+      if (/^-?\d{1,3}(\.\d{3})+$/.test(str)) {
+        str = str.replace(/\./g, '');
+      }
+    } else if (str.includes(',')) {
+      if (/^-?\d{1,3}(,\d{3})+$/.test(str)) {
+        str = str.replace(/,/g, '');
+      } else {
+        str = str.replace(',', '.');
+      }
+    }
+    const num = Number(str);
+    return isFinite(num) ? num : 0;
+  }
+
+  function formatRupiah(num) {
+    return 'Rp ' + Math.round(parseCurrency(num)).toLocaleString('id-ID');
+  }
+
+  function formatKmDisplay(row) {
+    const kmTerkini = parseCurrency(getFieldFlexible(row, ['KM_Terkini', 'KM Terkini']));
+    const kmAwal = parseCurrency(getFieldFlexible(row, ['KM_Awal', 'KM Awal']));
+    const kmVal = Math.max(kmTerkini, kmAwal);
+    const tglKm = getFieldFlexible(row, ['Tgl_Update_KM', 'Tgl Update KM']);
+    if (kmVal <= 0) return '-';
+    const kmText = kmVal.toLocaleString('id-ID') + ' km';
+    return tglKm ? `${kmText} (${tglKm})` : kmText;
+  }
+
+  function resetSubmitButton(btn, labelText) {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerText = labelText || 'Simpan Data';
+    }
+  }
+
+  function getLegalitasAmounts(r) {
+    const stnkRaw = getFieldFlexible(r, ['Biaya_STNK', 'Biaya STNK', 'STNK']);
+    const pajakRaw = getFieldFlexible(r, ['Biaya_Pajak', 'Biaya Pajak', 'Pajak']);
+    const akumRaw = getFieldFlexible(r, ['Akumulasi_Budget', 'Akumulasi Budget', 'Total_Budget', 'Total Budget', 'Budget', 'Biaya']);
+
+    const stnkVal = parseCurrency(stnkRaw);
+    const pajakVal = parseCurrency(pajakRaw);
+    const akumVal = String(akumRaw).trim() !== ''
+      ? parseCurrency(akumRaw)
+      : (stnkVal + pajakVal);
+
+    return { stnkVal, pajakVal, akumVal };
+  }
+
+  function loadData(forceRefresh) {
+    document.getElementById('loading').classList.remove('hidden');
+    document.getElementById('error-msg').classList.add('hidden');
+    google.script.run
+      .withSuccessHandler(res => {
+        db = res || {
+          kendaraan: [],
+          legalitas: [],
+          servis: [],
+          detailServis: [],
+          cases: [],
+          ceklisAktual: [],
+          peminjamanSpare: [],
+          hr: []
+        };
+        populateLocationFilter();
+        populateBulanDanaFilter();
+        populateNopolDatalist();
+        renderAll();
+        document.getElementById('loading').classList.add('hidden');
+        document.getElementById('view-ga').classList.remove('hidden');
+      })
+      .withFailureHandler(err => {
+        document.getElementById('loading').classList.add('hidden');
+        const errBox = document.getElementById('error-msg');
+        errBox.innerText = "Gagal memuat data: " + err.message;
+        errBox.classList.remove('hidden');
+      })
+      .getAllData(Boolean(forceRefresh));
+  }
+
+  function normalizeNopol(nopol) {
+    return (nopol || '').toString().replace(/\s+/g, '').toUpperCase();
+  }
+
+  function findKendaraanByNopol(nopol) {
+    const target = normalizeNopol(nopol);
+    if (!target) return null;
+    return (db.kendaraan || []).find(k => normalizeNopol(k.Nopol_Aktif) === target) || null;
+  }
+
+  function getInsuranceInfoForNopol(nopol) {
+    const target = normalizeNopol(nopol);
+    if (!target) return { hasInsurance: false, expDate: '', vendor: '' };
+    const rows = (db.legalitas || []).filter(r => normalizeNopol(r.Nopol_Aktif) === target);
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      const tglAsuransi = (r.Tgl_Asuransi || '').toString().trim();
+      if (tglAsuransi) {
+        return {
+          hasInsurance: true,
+          expDate: tglAsuransi,
+          vendor: getFieldFlexible(r, ['Vendor_Asuransi', 'Nama_Asuransi_Vendor', 'Vendor']).toString().trim()
+        };
+      }
+    }
+    return { hasInsurance: false, expDate: '', vendor: '' };
+  }
+
+  function getActiveLoanForNopol(nopol) {
+    const target = normalizeNopol(nopol);
+    if (!target) return null;
+    const loans = db.peminjamanSpare || [];
+    for (let i = loans.length - 1; i >= 0; i--) {
+      const l = loans[i];
+      if (normalizeNopol(l.Nopol_Spare) === target && (l.Status_Pinjam || '').toString().trim() === 'Dipinjam') {
+        return l;
+      }
+    }
+    return null;
+  }
+
+  function getMasterLokasi(nopol, fallbackRow) {
+    const found = findKendaraanByNopol(nopol);
+    const lokasi = (found && found.Lokasi_Penempatan)
+      || (fallbackRow && (fallbackRow.Lokasi_Asal_Spare || fallbackRow.Lokasi_Penempatan || fallbackRow.Lokasi_Kendaraan || fallbackRow.Lokasi || fallbackRow.lokasi_dapur))
+      || '-';
+    return lokasi.toString().trim() || '-';
+  }
+
+  function getEffectiveLokasi(nopol, fallbackRow) {
+    const activeLoan = getActiveLoanForNopol(nopol);
+    if (activeLoan && activeLoan.Lokasi_Tujuan && activeLoan.Lokasi_Tujuan.toString().trim()) {
+      return activeLoan.Lokasi_Tujuan.toString().trim();
+    }
+    return getMasterLokasi(nopol, fallbackRow);
+  }
+
+  function normalizeMonthLabel(rawMonth) {
+    const clean = (rawMonth || '').toString().trim();
+    if (!clean) return '';
+    const map = {
+      'FEB': 'Februari', 'FEBRUARI': 'Februari',
+      'MARET': 'Maret', 'MAR': 'Maret',
+      'APRIL': 'April', 'APR': 'April',
+      'MEI': 'Mei',
+      'JUNI': 'Juni', 'JUN': 'Juni',
+      'JULI': 'Juli', 'JUL': 'Juli',
+      'AGUSTUS': 'Agustus', 'AGT': 'Agustus',
+      'SEPTEMBER': 'September', 'SEP': 'September',
+      'OKTOBER': 'Oktober', 'OKT': 'Oktober',
+      'NOVEMBER': 'November', 'NOV': 'November',
+      'DESEMBER': 'Desember', 'DES': 'Desember'
+    };
+    return map[clean.toUpperCase()] || clean;
+  }
+
+  function getDetailsForServis(servisRow) {
+    const details = db.detailServis || [];
+    const sId = (servisRow.ID_Servis || '').toString().trim();
+    const sNopol = normalizeNopol(servisRow.Nopol_Aktif);
+    const sTgl = (servisRow.Tanggal_Servis || '').toString().trim();
+
+    return details.filter(d => {
+      const dId = (d.ID_Servis || '').toString().trim();
+      if (sId && dId && sId === dId) return true;
+      return normalizeNopol(d.Nopol_Aktif) === sNopol && (d.Tanggal_Servis || '').toString().trim() === sTgl;
+    });
+  }
+
+  function populateLocationFilter() {
+    const select = document.getElementById('filter-lokasi');
+    const lokasiSet = new Set(['Kantor Porong']);
+
+    (db.kendaraan || []).forEach(k => {
+      if (k.Lokasi_Penempatan && k.Lokasi_Penempatan.toString().trim()) {
+        lokasiSet.add(k.Lokasi_Penempatan.toString().trim());
+      }
+    });
+    (db.peminjamanSpare || []).forEach(p => {
+      if (p.Lokasi_Asal_Spare && p.Lokasi_Asal_Spare.toString().trim()) lokasiSet.add(p.Lokasi_Asal_Spare.toString().trim());
+      if (p.Lokasi_Tujuan && p.Lokasi_Tujuan.toString().trim()) lokasiSet.add(p.Lokasi_Tujuan.toString().trim());
+    });
+    (db.ceklisAktual || []).forEach(c => {
+      if (c.Lokasi_Aktual && c.Lokasi_Aktual.toString().trim()) lokasiSet.add(c.Lokasi_Aktual.toString().trim());
+    });
+    ['legalitas', 'servis', 'cases'].forEach(key => {
+      (db[key] || []).forEach(r => {
+        const loc = getEffectiveLokasi(r.Nopol_Aktif, r);
+        if (loc && loc !== '-') lokasiSet.add(loc);
+      });
+    });
+
+    const sortedLocations = Array.from(lokasiSet).sort((a, b) => a.localeCompare(b, 'id'));
+    if (selectedLocation !== 'ALL' && !lokasiSet.has(selectedLocation)) selectedLocation = 'ALL';
+
+    select.innerHTML = `<option value="ALL">Semua Lokasi</option>` +
+      sortedLocations.map(loc => `<option value="${escapeAttr(loc)}">${escapeHtml(loc)}</option>`).join('');
+    select.value = selectedLocation;
+  }
+
+  function populateBulanDanaFilter() {
+    const select = document.getElementById('filter-bulan-dana');
+    const monthOrder = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const foundMonths = new Set();
+
+    (db.legalitas || []).forEach(r => {
+      const danaRaw = getFieldFlexible(r, ['Permintaan_Dana', 'Permintaan Dana', 'Bulan_Dana', 'Bulan Dana']);
+      const m = normalizeMonthLabel(danaRaw);
+      if (m) foundMonths.add(m);
+    });
+
+    const sortedMonths = Array.from(foundMonths).sort((a, b) => {
+      const ia = monthOrder.indexOf(a);
+      const ib = monthOrder.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b, 'id');
+    });
+
+    if (selectedBulanDana !== 'ALL' && !foundMonths.has(selectedBulanDana)) selectedBulanDana = 'ALL';
+
+    select.innerHTML = `<option value="ALL">Semua Bulan Dana</option>` +
+      sortedMonths.map(m => `<option value="${escapeAttr(m)}">Dana: ${escapeHtml(m)}</option>`).join('');
+    select.value = selectedBulanDana;
+  }
+
+  function populateNopolDatalist() {
+    const dl = document.getElementById('nopol-datalist');
+    const units = db.kendaraan || [];
+    dl.innerHTML = units.map(k => {
+      const activeLoc = getEffectiveLokasi(k.Nopol_Aktif, k);
+      const label = `${k.Nopol_Aktif || ''} — ${k.Merk_Tipe || ''} (${activeLoc})`;
+      return `<option value="${escapeAttr(k.Nopol_Aktif || '')}">${escapeHtml(label)}</option>`;
+    }).join('');
+  }
+
+  function onLocationFilterChange(val) { selectedLocation = val; showAllMobileItems = false; renderAll(); }
+  function onSearchFilterChange(val) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(() => {
+      searchQuery = (val || '').toString().trim().toLowerCase();
+      showAllMobileItems = false;
+      renderAll();
+    }, 180);
+  }
+  function onBulanDanaChange(val) { selectedBulanDana = val; showAllMobileItems = false; renderAll(); }
+  function onKesesuaianChange(val) { selectedKesesuaian = val; showAllMobileItems = false; renderAll(); }
+  function onStatusPinjamChange(val) { selectedStatusPinjam = val; showAllMobileItems = false; renderAll(); }
+  function onTipeGabunganChange(val) { selectedTipeGabungan = val; showAllMobileItems = false; renderAll(); }
+  function onKunciMasterFilterChange(val) { selectedKunciMaster = val; showAllMobileItems = false; renderAll(); }
+
+  function matchesSelectedLocation(nopol, row) {
+    if (selectedLocation === 'ALL') return true;
+    const actualLoc = row && row.Lokasi_Aktual ? row.Lokasi_Aktual.toString().trim() : '';
+    if (actualLoc && actualLoc === selectedLocation) return true;
+    return getEffectiveLokasi(nopol, row) === selectedLocation;
+  }
+
+  function matchesSearchQuery(fields) {
+    if (!searchQuery) return true;
+    return fields.some(f => (f || '').toString().toLowerCase().includes(searchQuery));
+  }
+
+  function escapeHtml(str) {
+    return (str || '').toString()
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function escapeAttr(str) {
+    return escapeHtml(str).replace(/'/g, '&#39;');
+  }
+
+  function switchMainTab(tab, btn) {
+    document.querySelectorAll('.nav-btn, .bottom-nav button').forEach(b => {
+      b.classList.toggle('active', b.dataset.tab === tab);
+    });
+    if (btn) btn.classList.add('active');
+    document.getElementById('view-ga').classList.toggle('hidden', tab !== 'ga');
+    document.getElementById('view-hr').classList.toggle('hidden', tab !== 'hr');
+  }
+
+  function switchSubTab(sub, btn) {
+    showAllMobileItems = false;
+    document.querySelectorAll('.sub-btn').forEach(b => b.classList.remove('active'));
+    if (btn) {
+      btn.classList.add('active');
+    } else {
+      const targetBtn = document.querySelector(`.sub-btn[data-sub="${sub}"]`);
+      if (targetBtn) targetBtn.classList.add('active');
+    }
+    ['alert', 'kendaraan', 'legalitas', 'servis_case', 'ceklis', 'peminjaman'].forEach(s => {
+      document.getElementById('sub-' + s).classList.toggle('hidden', s !== sub);
+    });
+  }
+
+  function getBadge(status) {
+    if (!status) return '';
+    if (
+      status.includes('LEWAT') || status.includes('Open') || status.includes('WAKTUNYA') ||
+      status.includes('Selisih') || status.includes('Tidak Sesuai') || status.includes('Kurang') ||
+      status.includes('Hilang')
+    ) {
+      return `<span class="badge bg-red">${escapeHtml(status)}</span>`;
+    }
+    if (
+      status.includes('SEGERA') || status.includes('Progress') || status.includes('Terparkir') ||
+      status.includes('Perlu') || status.includes('Lemah') || status.includes('Dipinjam') ||
+      status.includes('Dipakai') || status.includes('Belum Dicek') || status.includes('Non-Asuransi')
+    ) {
+      return `<span class="badge bg-yellow">${escapeHtml(status)}</span>`;
+    }
+    return `<span class="badge bg-green">${escapeHtml(status)}</span>`;
+  }
+
+  function renderLokasiCell(nopol, row) {
+    const loc = getEffectiveLokasi(nopol, row);
+    const activeLoan = getActiveLoanForNopol(nopol);
+    const loanTag = activeLoan ? ` <span class="badge bg-yellow">DIPINJAM</span>` : '';
+    return `<span class="loc-tag">${escapeHtml(loc)}</span>${loanTag}`;
+  }
+
+  function renderMobileCards(containerId, items, emptyText, cardBuilder) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    if (!detectIsMobile()) {
+      el.innerHTML = '';
+      return;
+    }
+    if (!items.length) {
+      el.innerHTML = `<div class="empty-row">${escapeHtml(emptyText)}</div>`;
+      return;
+    }
+    const MOBILE_LIMIT = 40;
+    const truncated = !showAllMobileItems && items.length > MOBILE_LIMIT;
+    const visibleItems = truncated ? items.slice(0, MOBILE_LIMIT) : items;
+    const moreBtnHtml = truncated
+      ? `<button type="button" class="btn-detail" style="width:100%;padding:9px;" onclick="showAllMobileItems=true;renderAll();">Tampilkan Semua (${items.length} data)</button>`
+      : '';
+    el.innerHTML = visibleItems.map((item, idx) => cardBuilder(item, idx)).join('') + moreBtnHtml;
+  }
+
+  function buildCombinedEntries() {
+    const entries = [];
+
+    (db.cases || []).forEach(c => {
+      const jalur = (c.Jalur_Penanganan || '').toString().trim()
+        || ((c.Jenis_Case || '').includes('Asuransi') ? 'Klaim Asuransi' : 'Non-Asuransi (Mandiri)');
+      const status = (c.Status_Case || 'Open').toString().trim();
+      const isActiveCase = status !== 'Closed';
+      const isAsuransi = jalur.toLowerCase().includes('klaim asuransi') || jalur.toLowerCase() === 'asuransi';
+
+      entries.push({
+        sourceType: 'case',
+        rawRow: c,
+        tanggal: c.Tanggal_Kejadian || '-',
+        nopol: c.Nopol_Aktif || '-',
+        tipeLabel: c.Jenis_Case || 'Case / Insiden',
+        jalur: jalur,
+        metaText: `${jalur} • PIC: ${c.PIC_Driver || '-'}`,
+        detailText: `${c.Kronologi || '-'}${c.Bengkel_Tujuan ? ' • Bengkel: ' + c.Bengkel_Tujuan : ''}`,
+        status: status,
+        isActiveCase: isActiveCase,
+        isAsuransi: isAsuransi,
+        isNonAsuransiCase: !isAsuransi,
+        isServisOnly: false,
+        idCase: c.ID_Case || ''
+      });
+    });
+
+    (db.servis || []).forEach((s, idx) => {
+      const items = getDetailsForServis(s);
+      const status = (s.Status_Jadwal || 'AMAN').toString().trim();
+      const kmInfo = s.KM_Saat_Ini ? `KM ${s.KM_Saat_Ini}` : '-';
+      const nextInfo = s.Target_Tgl_Ganti_Oli_Berikutnya ? ` • Next: ${s.Target_Tgl_Ganti_Oli_Berikutnya}` : '';
+
+      entries.push({
+        sourceType: 'servis',
+        rawRow: s,
+        servisIndex: idx,
+        detailCount: items.length,
+        tanggal: s.Tanggal_Servis || '-',
+        nopol: s.Nopol_Aktif || '-',
+        tipeLabel: s.Kategori_Perawatan || 'Servis / Karoseri',
+        jalur: 'Perawatan / Bengkel',
+        metaText: `${kmInfo}${nextInfo}`,
+        detailText: `Bengkel/Vendor: ${s.Bengkel || '-'}`,
+        status: status,
+        isActiveCase: false,
+        isAsuransi: false,
+        isNonAsuransiCase: false,
+        isServisOnly: true
+      });
+    });
+
+    entries.sort((a, b) => (b.tanggal || '').toString().localeCompare((a.tanggal || '').toString()));
+    return entries;
+  }
+
+  function renderAll() {
+    const isMobileView = detectIsMobile();
+
+    const kendaraanBase = (db.kendaraan || []).filter(k => {
+      const kunciVal = getFieldFlexible(k, ['Kunci_Cadangan', 'Status_Kunci_Cadangan', 'Kunci Cadangan']) || 'Belum Dicek';
+      const locOk = selectedLocation === 'ALL' || (getEffectiveLokasi(k.Nopol_Aktif, k) === selectedLocation);
+      const qOk = matchesSearchQuery([
+        k.Nopol_Aktif,
+        getEffectiveLokasi(k.Nopol_Aktif, k),
+        k.Nama_PT,
+        k.Kategori_Unit,
+        k.Merk_Tipe,
+        k.Vendor_Karoseri,
+        k.Nama_Pemegang_PIC,
+        k.Posisi_BPKB,
+        kunciVal
+      ]);
+      return locOk && qOk;
+    });
+
+    const kendaraanFiltered = kendaraanBase.filter(k => {
+      if (selectedKunciMaster === 'ALL') return true;
+      const kunciVal = (getFieldFlexible(k, ['Kunci_Cadangan', 'Status_Kunci_Cadangan', 'Kunci Cadangan']) || 'Belum Dicek').toString();
+      const isOk = kunciVal.toLowerCase().startsWith('ada');
+      return selectedKunciMaster === 'ADA' ? isOk : !isOk;
+    });
+
+    const legalitasBase = (db.legalitas || []).filter(r => {
+      const locOk = matchesSelectedLocation(r.Nopol_Aktif, r);
+      const danaRaw = getFieldFlexible(r, ['Permintaan_Dana', 'Permintaan Dana', 'Bulan_Dana', 'Bulan Dana']);
+      const qOk = matchesSearchQuery([
+        r.Nopol_Aktif,
+        getEffectiveLokasi(r.Nopol_Aktif, r),
+        r.Vendor_Asuransi,
+        r.Tgl_STNK_Tahunan,
+        r.Tgl_Nopol_5_Tahunan,
+        r.Tgl_KIR,
+        r.Tgl_Asuransi,
+        danaRaw
+      ]);
+      return locOk && qOk;
+    });
+
+    const legalitasFiltered = legalitasBase.filter(r => {
+      if (selectedBulanDana === 'ALL') return true;
+      const danaRaw = getFieldFlexible(r, ['Permintaan_Dana', 'Permintaan Dana', 'Bulan_Dana', 'Bulan Dana']);
+      return normalizeMonthLabel(danaRaw) === selectedBulanDana;
+    });
+
+    const combinedBase = buildCombinedEntries().filter(item => {
+      const locOk = matchesSelectedLocation(item.nopol, item.rawRow);
+      const detailTexts = item.sourceType === 'servis'
+        ? getDetailsForServis(item.rawRow).map(d => `${d.Uraian_Pekerjaan || ''} ${d.Sparepart_Diganti || ''} ${d.Merk_Type || ''} ${d.Keterangan || ''}`).join(' ')
+        : '';
+      const qOk = matchesSearchQuery([item.nopol, getEffectiveLokasi(item.nopol, item.rawRow), item.tipeLabel, item.jalur, item.metaText, item.detailText, detailTexts]);
+      return locOk && qOk;
+    });
+
+    const gabunganFiltered = combinedBase.filter(item => {
+      if (selectedTipeGabungan === 'ALL') return true;
+      if (selectedTipeGabungan === 'AKTIF_CASE') return item.isActiveCase;
+      if (selectedTipeGabungan === 'KLAIM_ASURANSI') return item.isAsuransi;
+      if (selectedTipeGabungan === 'NON_ASURANSI_CASE') return item.isNonAsuransiCase;
+      if (selectedTipeGabungan === 'SERVIS_KAROSERI') return item.isServisOnly;
+      return true;
+    });
+
+    const ceklisBase = (db.ceklisAktual || []).filter(c => {
+      const locOk = selectedLocation === 'ALL'
+        || ((c.Lokasi_Aktual || '').toString().trim() === selectedLocation)
+        || (getEffectiveLokasi(c.Nopol_Aktif, c) === selectedLocation);
+      const qOk = matchesSearchQuery([c.Nopol_Aktif, c.Lokasi_Aktual, c.Status_Operasional, c.Petugas_Cek, c.Status_Kesesuaian, c.Catatan_Temuan]);
+      return locOk && qOk;
+    });
+
+    const ceklisFiltered = ceklisBase.filter(c => {
+      if (selectedKesesuaian === 'ALL') return true;
+      return (c.Status_Kesesuaian || '').toString().trim() === selectedKesesuaian;
+    });
+
+    const peminjamanBase = (db.peminjamanSpare || []).filter(p => {
+      const locOk = selectedLocation === 'ALL'
+        || ((p.Lokasi_Asal_Spare || '').toString().trim() === selectedLocation)
+        || ((p.Lokasi_Tujuan || '').toString().trim() === selectedLocation)
+        || (getMasterLokasi(p.Nopol_Spare, p) === selectedLocation);
+      const qOk = matchesSearchQuery([p.Nopol_Spare, p.Lokasi_Asal_Spare, p.Nopol_Digantikan, p.Lokasi_Tujuan, p.PIC_Peminjam, p.Status_Pinjam, p.Keterangan]);
+      return locOk && qOk;
+    });
+
+    const peminjamanFiltered = peminjamanBase.filter(p => {
+      if (selectedStatusPinjam === 'ALL') return true;
+      return (p.Status_Pinjam || '').toString().trim() === selectedStatusPinjam;
+    });
+
+    const alertPajakRows = [];
+    legalitasBase.forEach(r => {
+      const danaRaw = getFieldFlexible(r, ['Permintaan_Dana', 'Permintaan Dana', 'Bulan_Dana', 'Bulan Dana']);
+      const bulanDana = normalizeMonthLabel(danaRaw) || '-';
+      if (Array.isArray(r.Alerts_List) && r.Alerts_List.length > 0) {
+        r.Alerts_List.forEach(al => {
+          alertPajakRows.push({
+            Nopol_Aktif: r.Nopol_Aktif,
+            row: r,
+            dokumen: al.dokumen,
+            jatuhTempo: al.jatuhTempo,
+            sisaHari: al.sisaHari,
+            bulanDana: bulanDana,
+            status: al.status
+          });
+        });
+      } else if (r.Status_Tempo && r.Status_Tempo !== 'AMAN') {
+        alertPajakRows.push({
+          Nopol_Aktif: r.Nopol_Aktif,
+          row: r,
+          dokumen: r.Dokumen_Terdekat || '-',
+          jatuhTempo: r.Tempo_Terdekat || '-',
+          sisaHari: r.Sisa_Hari || '-',
+          bulanDana: bulanDana,
+          status: r.Status_Tempo
+        });
+      }
+    });
+
+    const alertOli = combinedBase.filter(x => x.sourceType === 'servis' && x.status && x.status !== 'AMAN');
+    const activeCases = combinedBase.filter(x => x.isActiveCase);
+
+    const statusParts = [
+      selectedLocation === 'ALL' ? 'Semua lokasi' : `Lokasi: ${selectedLocation}`
+    ];
+    if (selectedKunciMaster !== 'ALL') statusParts.push(`Kunci: ${selectedKunciMaster}`);
+    if (selectedBulanDana !== 'ALL') statusParts.push(`Dana: ${selectedBulanDana}`);
+    if (selectedTipeGabungan !== 'ALL') statusParts.push(`Filter Menu: ${selectedTipeGabungan}`);
+    if (selectedKesesuaian !== 'ALL') statusParts.push(`Ceklis: ${selectedKesesuaian}`);
+    if (selectedStatusPinjam !== 'ALL') statusParts.push(`Pinjam: ${selectedStatusPinjam}`);
+    if (isAdminMode) statusParts.push('Mode Admin AKTIF');
+    if (searchQuery) statusParts.push(`Pencarian: "${searchQuery}"`);
+    statusParts.push(`${kendaraanBase.length} unit`);
+    document.getElementById('filter-status-text').innerText = statusParts.join(' • ');
+
+    document.getElementById('stat-unit').innerText = kendaraanBase.length;
+    document.getElementById('stat-pajak').innerText = alertPajakRows.length;
+    document.getElementById('stat-oli').innerText = alertOli.length;
+    document.getElementById('stat-case').innerText = activeCases.length;
+
+    const kunciOkCount = kendaraanBase.filter(k => {
+      const val = (getFieldFlexible(k, ['Kunci_Cadangan', 'Status_Kunci_Cadangan', 'Kunci Cadangan']) || '').toString().toLowerCase();
+      return val.startsWith('ada');
+    }).length;
+    const kunciWarnCount = kendaraanBase.length - kunciOkCount;
+    document.getElementById('sum-master-total').innerText = kendaraanFiltered.length;
+    document.getElementById('sum-master-kunci-ok').innerText = kunciOkCount;
+    document.getElementById('sum-master-kunci-warn').innerText = kunciWarnCount;
+
+    let totalStnk = 0;
+    let totalPajak = 0;
+    let totalAkumulasi = 0;
+    legalitasFiltered.forEach(r => {
+      const { stnkVal, pajakVal, akumVal } = getLegalitasAmounts(r);
+      totalStnk += stnkVal;
+      totalPajak += pajakVal;
+      totalAkumulasi += akumVal;
+    });
+    document.getElementById('sum-biaya-stnk').innerText = formatRupiah(totalStnk);
+    document.getElementById('sum-biaya-pajak').innerText = formatRupiah(totalPajak);
+    document.getElementById('sum-akumulasi-budget').innerText = formatRupiah(totalAkumulasi);
+
+    document.getElementById('sum-gabungan-total').innerText = gabunganFiltered.length;
+    document.getElementById('sum-gabungan-aktif').innerText = gabunganFiltered.filter(x => x.isActiveCase).length;
+    document.getElementById('sum-gabungan-asuransi').innerText = gabunganFiltered.filter(x => x.isAsuransi).length;
+
+    const parkirCount = ceklisFiltered.filter(c => (c.Status_Operasional || '').toLowerCase().includes('parkir') || (c.Status_Operasional || '').toLowerCase().includes('belum')).length;
+    const selisihCount = ceklisFiltered.filter(c => (c.Status_Kesesuaian || '').toLowerCase().includes('selisih') || (c.Cek_Lokasi || '').toLowerCase().includes('tidak')).length;
+    document.getElementById('sum-ceklis-total').innerText = ceklisFiltered.length;
+    document.getElementById('sum-ceklis-parkir').innerText = parkirCount;
+    document.getElementById('sum-ceklis-selisih').innerText = selisihCount;
+
+    const pinjamAktifCount = peminjamanFiltered.filter(p => (p.Status_Pinjam || '').toString().trim() === 'Dipinjam').length;
+    const pinjamKembaliCount = peminjamanFiltered.filter(p => (p.Status_Pinjam || '').toString().trim() === 'Dikembalikan').length;
+    document.getElementById('sum-pinjam-total').innerText = peminjamanFiltered.length;
+    document.getElementById('sum-pinjam-aktif').innerText = pinjamAktifCount;
+    document.getElementById('sum-pinjam-kembali').innerText = pinjamKembaliCount;
+
+    if (!isMobileView) {
+      document.querySelector('#tbl-alert-pajak tbody').innerHTML = alertPajakRows.length
+        ? alertPajakRows.map(item => `<tr>
+            <td><b>${escapeHtml(item.Nopol_Aktif)}</b></td>
+            <td>${renderLokasiCell(item.Nopol_Aktif, item.row)}</td>
+            <td>${escapeHtml(item.dokumen)}</td>
+            <td>${escapeHtml(item.jatuhTempo)}</td>
+            <td>${escapeHtml(item.sisaHari)} hr</td>
+            <td><span class="badge bg-blue">${escapeHtml(item.bulanDana)}</span></td>
+            <td>${getBadge(item.status)}</td>
+          </tr>`).join('')
+        : `<tr><td colspan="7" class="empty-row">Semua STNK, NOPOL 5 Tahunan, KIR & Asuransi aman.</td></tr>`;
+    }
+
+    renderMobileCards('m-list-alert-pajak', alertPajakRows, 'Semua STNK, NOPOL 5 Tahunan, KIR & Asuransi aman.', item => `
+      <div class="m-item">
+        <div class="m-item-top">
+          <div class="m-nopol-loc"><b>${escapeHtml(item.Nopol_Aktif)}</b>${renderLokasiCell(item.Nopol_Aktif, item.row)}</div>
+          ${getBadge(item.status)}
+        </div>
+        <div class="m-grid">
+          <div><span class="m-field-label">Dokumen</span><span class="m-field-val">${escapeHtml(item.dokumen)}</span></div>
+          <div><span class="m-field-label">Jatuh Tempo</span><span class="m-field-val">${escapeHtml(item.jatuhTempo)} (${escapeHtml(item.sisaHari)} hr)</span></div>
+          <div class="m-field-full"><span class="m-field-label">Permintaan Dana</span><span class="m-field-val">${escapeHtml(item.bulanDana)}</span></div>
+        </div>
+      </div>
+    `);
+
+    if (!isMobileView) {
+      document.querySelector('#tbl-alert-oli tbody').innerHTML = alertOli.length
+        ? alertOli.map(item => `<tr>
+            <td><b>${escapeHtml(item.nopol)}</b></td>
+            <td>${renderLokasiCell(item.nopol, item.rawRow)}</td>
+            <td>${escapeHtml(item.tipeLabel)}</td>
+            <td>${escapeHtml(item.rawRow.Target_Tgl_Ganti_Oli_Berikutnya || '-')}</td>
+            <td>${escapeHtml(item.rawRow.Target_KM_Berikutnya || '-')}</td>
+            <td>${getBadge(item.status)}</td>
+          </tr>`).join('')
+        : `<tr><td colspan="6" class="empty-row">Belum ada jadwal ganti oli terdekat.</td></tr>`;
+    }
+
+    renderMobileCards('m-list-alert-oli', alertOli, 'Belum ada jadwal ganti oli terdekat.', item => `
+      <div class="m-item">
+        <div class="m-item-top">
+          <div class="m-nopol-loc"><b>${escapeHtml(item.nopol)}</b>${renderLokasiCell(item.nopol, item.rawRow)}</div>
+          ${getBadge(item.status)}
+        </div>
+        <div class="m-grid">
+          <div><span class="m-field-label">Kategori</span><span class="m-field-val">${escapeHtml(item.tipeLabel)}</span></div>
+          <div><span class="m-field-label">Target Tgl / KM</span><span class="m-field-val">${escapeHtml(item.rawRow.Target_Tgl_Ganti_Oli_Berikutnya || '-')} • ${escapeHtml(item.rawRow.Target_KM_Berikutnya || '-')}</span></div>
+        </div>
+      </div>
+    `);
+
+    if (!isMobileView) {
+      document.querySelector('#tbl-kendaraan tbody').innerHTML = kendaraanFiltered.length
+        ? kendaraanFiltered.map(r => {
+            const kunciVal = getFieldFlexible(r, ['Kunci_Cadangan', 'Status_Kunci_Cadangan', 'Kunci Cadangan']) || 'Belum Dicek';
+            const kmText = formatKmDisplay(r);
+            return `<tr>
+              <td><b>${escapeHtml(r.Nopol_Aktif)}</b></td>
+              <td>${renderLokasiCell(r.Nopol_Aktif, r)}</td>
+              <td>${escapeHtml(r.Merk_Tipe)}</td>
+              <td>${escapeHtml(kmText)}</td>
+              <td>${getBadge(kunciVal)}</td>
+              <td>${escapeHtml(r.Nama_Pemegang_PIC)}</td>
+              <td>${escapeHtml(r.Posisi_BPKB)}</td>
+              <td>
+                <button type="button" class="btn-detail" onclick="openUpdateKmModal('${escapeAttr(r.Nopol_Aktif)}')">Update KM</button>
+                <button type="button" class="btn-detail" onclick="openKunciCadanganModal('${escapeAttr(r.Nopol_Aktif)}')">Kunci Cadangan</button>
+                <button type="button" class="btn-detail" onclick="openModal('ceklis', '${escapeAttr(r.Nopol_Aktif)}')">Cek Aktual</button>
+                <button type="button" class="btn-detail" onclick="openModal('peminjaman', '${escapeAttr(r.Nopol_Aktif)}')">Pinjam Spare</button>
+              </td>
+            </tr>`;
+          }).join('')
+        : `<tr><td colspan="8" class="empty-row">Belum ada data kendaraan sesuai filter.</td></tr>`;
+    }
+
+    renderMobileCards('m-list-kendaraan', kendaraanFiltered, 'Belum ada data kendaraan sesuai filter.', r => {
+      const kunciVal = getFieldFlexible(r, ['Kunci_Cadangan', 'Status_Kunci_Cadangan', 'Kunci Cadangan']) || 'Belum Dicek';
+      const kmText = formatKmDisplay(r);
+      return `
+        <div class="m-item">
+          <div class="m-item-top">
+            <div class="m-nopol-loc"><b>${escapeHtml(r.Nopol_Aktif)}</b>${renderLokasiCell(r.Nopol_Aktif, r)}</div>
+            <span class="badge bg-green">${escapeHtml(r.Posisi_BPKB || '-')}</span>
+          </div>
+          <div class="m-grid">
+            <div><span class="m-field-label">Merk / Tipe</span><span class="m-field-val">${escapeHtml(r.Merk_Tipe)}</span></div>
+            <div><span class="m-field-label">KM Terkini</span><span class="m-field-val">${escapeHtml(kmText)}</span></div>
+            <div><span class="m-field-label">Kunci Cadangan</span><span class="m-field-val">${escapeHtml(kunciVal)}</span></div>
+            <div><span class="m-field-label">PIC</span><span class="m-field-val">${escapeHtml(r.Nama_Pemegang_PIC)}</span></div>
+          </div>
+          <div class="m-item-actions">
+            <button type="button" class="btn-detail" onclick="openUpdateKmModal('${escapeAttr(r.Nopol_Aktif)}')">Update KM</button>
+            <button type="button" class="btn-detail" onclick="openKunciCadanganModal('${escapeAttr(r.Nopol_Aktif)}')">Kunci Cadangan</button>
+            <button type="button" class="btn-detail" onclick="openModal('ceklis', '${escapeAttr(r.Nopol_Aktif)}')">Cek Aktual</button>
+            <button type="button" class="btn-detail" onclick="openModal('peminjaman', '${escapeAttr(r.Nopol_Aktif)}')">Pinjam Spare</button>
+          </div>
+        </div>
+      `;
+    });
+
+    if (!isMobileView) {
+      document.querySelector('#tbl-legalitas tbody').innerHTML = legalitasFiltered.length
+        ? legalitasFiltered.map(r => {
+            const { stnkVal, pajakVal, akumVal } = getLegalitasAmounts(r);
+            const danaRaw = getFieldFlexible(r, ['Permintaan_Dana', 'Permintaan Dana', 'Bulan_Dana', 'Bulan Dana']);
+            const bulanDana = normalizeMonthLabel(danaRaw) || '-';
+            return `<tr>
+              <td><b>${escapeHtml(r.Nopol_Aktif)}</b></td>
+              <td>${renderLokasiCell(r.Nopol_Aktif, r)}</td>
+              <td>${escapeHtml(r.Tgl_STNK_Tahunan || '-')}</td>
+              <td>${escapeHtml(r.Tgl_Nopol_5_Tahunan || '-')}</td>
+              <td>${escapeHtml(r.Tgl_KIR || '-')}</td>
+              <td>${escapeHtml(r.Tgl_Asuransi || '-')}</td>
+              <td>${formatRupiah(stnkVal)}</td>
+              <td>${formatRupiah(pajakVal)}</td>
+              <td><b>${formatRupiah(akumVal)}</b></td>
+              <td><span class="badge bg-blue">${escapeHtml(bulanDana)}</span></td>
+              <td>${getBadge(r.Status_Tempo || 'AMAN')}</td>
+            </tr>`;
+          }).join('')
+        : `<tr><td colspan="11" class="empty-row">Belum ada data jatuh tempo dokumen sesuai filter.</td></tr>`;
+    }
+
+    renderMobileCards('m-list-legalitas', legalitasFiltered, 'Belum ada data jatuh tempo dokumen sesuai filter.', r => {
+      const { stnkVal, pajakVal, akumVal } = getLegalitasAmounts(r);
+      const danaRaw = getFieldFlexible(r, ['Permintaan_Dana', 'Permintaan Dana', 'Bulan_Dana', 'Bulan Dana']);
+      const bulanDana = normalizeMonthLabel(danaRaw) || '-';
+      return `
+        <div class="m-item">
+          <div class="m-item-top">
+            <div class="m-nopol-loc"><b>${escapeHtml(r.Nopol_Aktif)}</b>${renderLokasiCell(r.Nopol_Aktif, r)}</div>
+            ${getBadge(r.Status_Tempo || 'AMAN')}
+          </div>
+          <div class="m-grid">
+            <div><span class="m-field-label">STNK Tahunan</span><span class="m-field-val">${escapeHtml(r.Tgl_STNK_Tahunan || '-')}</span></div>
+            <div><span class="m-field-label">NOPOL 5 Tahunan</span><span class="m-field-val">${escapeHtml(r.Tgl_Nopol_5_Tahunan || '-')}</span></div>
+            <div><span class="m-field-label">KIR</span><span class="m-field-val">${escapeHtml(r.Tgl_KIR || '-')}</span></div>
+            <div><span class="m-field-label">Asuransi</span><span class="m-field-val">${escapeHtml(r.Tgl_Asuransi || '-')}</span></div>
+            <div><span class="m-field-label">Biaya STNK / Pajak</span><span class="m-field-val">${formatRupiah(stnkVal)} / ${formatRupiah(pajakVal)}</span></div>
+            <div><span class="m-field-label">Akumulasi • Dana</span><span class="m-field-val">${formatRupiah(akumVal)} • ${escapeHtml(bulanDana)}</span></div>
+          </div>
+        </div>
+      `;
+    });
+
+    latestRenderedGabungan = gabunganFiltered;
+
+    if (!isMobileView) {
+      document.querySelector('#tbl-gabungan tbody').innerHTML = gabunganFiltered.length
+        ? gabunganFiltered.map((item, idx) => {
+            const badgeClass = item.isAsuransi ? 'bg-blue' : (item.sourceType === 'case' ? 'bg-yellow' : 'bg-green');
+            let aksiHtml = '';
+            if (item.sourceType === 'servis') {
+              aksiHtml = `<button type="button" class="btn-detail" onclick="openDetailServisModal(${item.servisIndex})">Detail (${item.detailCount})</button>`;
+            } else if (item.isActiveCase && item.idCase) {
+              aksiHtml = `<button type="button" class="btn-return" onclick="markCaseClosed('${escapeAttr(item.idCase)}')">Tutup Case</button>`;
+            } else {
+              aksiHtml = `<span class="badge bg-green">Selesai</span>`;
+            }
+            if (isAdminMode) {
+              aksiHtml += ` <button type="button" class="btn-remove" onclick="handleDeleteCombinedByIndex(${idx})">Hapus</button>`;
+            }
+
+            return `<tr>
+              <td>${escapeHtml(item.tanggal)}</td>
+              <td><b>${escapeHtml(item.nopol)}</b></td>
+              <td>${renderLokasiCell(item.nopol, item.rawRow)}</td>
+              <td><span class="badge ${badgeClass}">${escapeHtml(item.tipeLabel)}</span></td>
+              <td>${escapeHtml(item.metaText)}</td>
+              <td>${escapeHtml(item.detailText)}</td>
+              <td>${getBadge(item.status)}</td>
+              <td>${aksiHtml}</td>
+            </tr>`;
+          }).join('')
+        : `<tr><td colspan="8" class="empty-row">Belum ada data servis, karoseri, stiker, atau case sesuai filter.</td></tr>`;
+    }
+
+    renderMobileCards('m-list-gabungan', gabunganFiltered, 'Belum ada data servis, karoseri, stiker, atau case sesuai filter.', (item, idx) => {
+      let aksiHtml = '';
+      if (item.sourceType === 'servis') {
+        aksiHtml = `<button type="button" class="btn-detail" onclick="openDetailServisModal(${item.servisIndex})">Lihat Rincian (${item.detailCount})</button>`;
+      } else if (item.isActiveCase && item.idCase) {
+        aksiHtml = `<button type="button" class="btn-return" onclick="markCaseClosed('${escapeAttr(item.idCase)}')">Tutup Case</button>`;
+      }
+      if (isAdminMode) {
+        aksiHtml += ` <button type="button" class="btn-remove" onclick="handleDeleteCombinedByIndex(${idx})">Hapus</button>`;
+      }
+      return `
+        <div class="m-item">
+          <div class="m-item-top">
+            <div class="m-nopol-loc"><b>${escapeHtml(item.nopol)}</b>${renderLokasiCell(item.nopol, item.rawRow)}</div>
+            ${getBadge(item.status)}
+          </div>
+          <div class="m-grid">
+            <div><span class="m-field-label">Tanggal & Tipe</span><span class="m-field-val">${escapeHtml(item.tanggal)} • ${escapeHtml(item.tipeLabel)}</span></div>
+            <div><span class="m-field-label">Jalur / Info</span><span class="m-field-val">${escapeHtml(item.metaText)}</span></div>
+            <div class="m-field-full"><span class="m-field-label">Bengkel / Kronologi</span><span class="m-field-val">${escapeHtml(item.detailText)}</span></div>
+          </div>
+          ${aksiHtml ? `<div class="m-item-actions">${aksiHtml}</div>` : ''}
+        </div>
+      `;
+    });
+
+    if (!isMobileView) {
+      document.querySelector('#tbl-ceklis tbody').innerHTML = ceklisFiltered.length
+        ? ceklisFiltered.map(c => {
+            const locAktual = c.Lokasi_Aktual || '-';
+            const opsStatus = c.Status_Operasional || '-';
+            const fisikKel = [c.Cek_Fisik_Kondisi, c.Cek_Kelengkapan].filter(Boolean).join(' • ') || '-';
+            return `<tr>
+              <td>${escapeHtml(c.Tanggal_Cek)}</td>
+              <td><b>${escapeHtml(c.Nopol_Aktif)}</b></td>
+              <td><span class="loc-tag">${escapeHtml(locAktual)}</span></td>
+              <td>${getBadge(opsStatus)}</td>
+              <td>${escapeHtml(fisikKel)}</td>
+              <td>${escapeHtml(c.KM_Aktual || '-')}</td>
+              <td>${escapeHtml(c.Petugas_Cek || '-')}</td>
+              <td>${getBadge(c.Status_Kesesuaian || 'Sesuai')}</td>
+              <td>${escapeHtml(c.Catatan_Temuan || '-')}</td>
+            </tr>`;
+          }).join('')
+        : `<tr><td colspan="9" class="empty-row">Belum ada data ceklis aktual unit.</td></tr>`;
+    }
+
+    renderMobileCards('m-list-ceklis', ceklisFiltered, 'Belum ada data ceklis aktual unit.', c => {
+      const locAktual = c.Lokasi_Aktual || '-';
+      const opsStatus = c.Status_Operasional || '-';
+      const fisikKel = [c.Cek_Fisik_Kondisi, c.Cek_Kelengkapan].filter(Boolean).join(' • ') || '-';
+      return `
+        <div class="m-item">
+          <div class="m-item-top">
+            <div class="m-nopol-loc"><b>${escapeHtml(c.Nopol_Aktif)}</b><span class="loc-tag">${escapeHtml(locAktual)}</span></div>
+            ${getBadge(c.Status_Kesesuaian || 'Sesuai')}
+          </div>
+          <div class="m-grid">
+            <div><span class="m-field-label">Tanggal / Petugas</span><span class="m-field-val">${escapeHtml(c.Tanggal_Cek)} • ${escapeHtml(c.Petugas_Cek || '-')}</span></div>
+            <div><span class="m-field-label">Status Operasional</span><span class="m-field-val">${escapeHtml(opsStatus)}</span></div>
+            <div><span class="m-field-label">Fisik & Kelengkapan</span><span class="m-field-val">${escapeHtml(fisikKel)}</span></div>
+            <div><span class="m-field-label">KM Aktual</span><span class="m-field-val">${escapeHtml(c.KM_Aktual || '-')}</span></div>
+            <div class="m-field-full"><span class="m-field-label">Catatan Temuan</span><span class="m-field-val">${escapeHtml(c.Catatan_Temuan || '-')}</span></div>
+          </div>
+        </div>
+      `;
+    });
+
+    if (!isMobileView) {
+      document.querySelector('#tbl-peminjaman tbody').innerHTML = peminjamanFiltered.length
+        ? peminjamanFiltered.map(p => {
+            const isDipinjam = (p.Status_Pinjam || '').toString().trim() === 'Dipinjam';
+            const aksiBtn = isDipinjam
+              ? `<button type="button" class="btn-return" onclick="openReturnPinjamModal('${escapeAttr(p.ID_Pinjam)}')">Kembalikan</button>`
+              : `<span class="badge bg-green">Selesai</span>`;
+            return `<tr>
+              <td>${escapeHtml(p.Tanggal_Mulai)}</td>
+              <td><b>${escapeHtml(p.Nopol_Spare)}</b></td>
+              <td><span class="loc-tag">${escapeHtml(p.Lokasi_Asal_Spare || '-')}</span></td>
+              <td><b>${escapeHtml(p.Nopol_Digantikan || '-')}</b></td>
+              <td><span class="loc-tag">${escapeHtml(p.Lokasi_Tujuan || '-')}</span></td>
+              <td>${escapeHtml(p.PIC_Peminjam || '-')}</td>
+              <td>${escapeHtml(p.Tanggal_Kembali || '-')}</td>
+              <td>${getBadge(p.Status_Pinjam || 'Dipinjam')}</td>
+              <td>${aksiBtn}</td>
+            </tr>`;
+          }).join('')
+        : `<tr><td colspan="9" class="empty-row">Belum ada catatan peminjaman mobil spare.</td></tr>`;
+    }
+
+    renderMobileCards('m-list-peminjaman', peminjamanFiltered, 'Belum ada catatan peminjaman mobil spare.', p => {
+      const isDipinjam = (p.Status_Pinjam || '').toString().trim() === 'Dipinjam';
+      return `
+        <div class="m-item">
+          <div class="m-item-top">
+            <div class="m-nopol-loc"><b>Spare: ${escapeHtml(p.Nopol_Spare)}</b> → <b>${escapeHtml(p.Nopol_Digantikan || '-')}</b></div>
+            ${getBadge(p.Status_Pinjam || 'Dipinjam')}
+          </div>
+          <div class="m-grid">
+            <div><span class="m-field-label">Lokasi Asal Spare</span><span class="m-field-val">${escapeHtml(p.Lokasi_Asal_Spare || '-')}</span></div>
+            <div><span class="m-field-label">Lokasi Tujuan (Bengkel)</span><span class="m-field-val">${escapeHtml(p.Lokasi_Tujuan || '-')}</span></div>
+            <div><span class="m-field-label">Tgl Mulai / PIC</span><span class="m-field-val">${escapeHtml(p.Tanggal_Mulai)} • ${escapeHtml(p.PIC_Peminjam || '-')}</span></div>
+            <div><span class="m-field-label">Tgl Kembali</span><span class="m-field-val">${escapeHtml(p.Tanggal_Kembali || '-')}</span></div>
+            <div class="m-field-full"><span class="m-field-label">Keterangan</span><span class="m-field-val">${escapeHtml(p.Keterangan || '-')}</span></div>
+          </div>
+          ${isDipinjam ? `<div class="m-item-actions"><button type="button" class="btn-return" onclick="openReturnPinjamModal('${escapeAttr(p.ID_Pinjam)}')">Tandai Dikembalikan</button></div>` : ''}
+        </div>
+      `;
+    });
+  }
+
+  function markCaseClosed(idCase) {
+    if (!idCase) return;
+    google.script.run
+      .withSuccessHandler(() => loadData(true))
+      .withFailureHandler(err => alert('Gagal menutup case: ' + err.message))
+      .updateCaseStatus(idCase, 'Closed');
+  }
+
+  function onAlurGabunganChange() {
+    const form = document.getElementById('dynamic-form');
+    if (!form || currentFormType !== 'gabungan') return;
+
+    const alur = form.querySelector('select[name="alur_tipe"]')?.value || 'perawatan';
+    const nopolVal = form.querySelector('input[name="nopol"]')?.value || '';
+    const insSection = document.getElementById('gabungan-insiden-box');
+    const bengkelSection = document.getElementById('gabungan-bengkel-box');
+    const checkboxBengkel = document.getElementById('gabungan-ada-bengkel');
+    const jalurSelect = form.querySelector('select[name="jalur_penanganan"]');
+    const infoBanner = document.getElementById('gabungan-insurance-banner');
+
+    const ins = getInsuranceInfoForNopol(nopolVal);
+
+    if (alur === 'perawatan') {
+      insSection.classList.add('hidden');
+      bengkelSection.classList.remove('hidden');
+      infoBanner.innerHTML = '<b>Alur Perawatan / Karoseri / Stiker:</b> Mencatat pekerjaan bengkel/vendor, KM, jadwal berikutnya, dan rincian item.';
+    } else if (alur === 'insiden_non_asuransi') {
+      insSection.classList.remove('hidden');
+      jalurSelect.value = 'Non-Asuransi (Mandiri)';
+      bengkelSection.classList.toggle('hidden', !(checkboxBengkel && checkboxBengkel.checked));
+      infoBanner.innerHTML = '<b>Alur Insiden / Laka Kecil / Kerusakan (Non-Asuransi):</b> Cocok untuk laka kecil (tambal ban, lecet), tilang, atau perbaikan mandiri. Centang pengerjaan bengkel bila sekaligus masuk bengkel/ganti part.';
+    } else if (alur === 'klaim_asuransi') {
+      insSection.classList.remove('hidden');
+      bengkelSection.classList.remove('hidden');
+      if (ins.hasInsurance) {
+        jalurSelect.value = 'Klaim Asuransi';
+        infoBanner.innerHTML = `<b>Polis Asuransi Aktif:</b> ${escapeHtml(ins.vendor || 'Asuransi')} (Jatuh Tempo: <b>${escapeHtml(ins.expDate)}</b>) → Otomatis masuk jalur <b>Klaim Asuransi</b> dan bisa langsung input bengkel rekanan.`;
+      } else {
+        jalurSelect.value = 'Non-Asuransi (Mandiri)';
+        infoBanner.innerHTML = `<b>Perhatian Polis:</b> Unit belum tercatat memiliki polis asuransi aktif di <b>GA_Legalitas_Dokumen</b>. Jalur diarahkan ke <b>Non-Asuransi (Mandiri)</b>.`;
+      }
+    }
+  }
+
+  function openKunciCadanganModal(nopol) {
+    const unit = findKendaraanByNopol(nopol);
+    if (!unit) return;
+
+    currentFormType = 'kunci-cadangan';
+    activeKunciNopol = unit.Nopol_Aktif;
+    const currentRaw = (getFieldFlexible(unit, ['Kunci_Cadangan', 'Status_Kunci_Cadangan', 'Kunci Cadangan']) || '').toString().trim();
+
+    document.getElementById('modal-box-el').classList.remove('wide');
+    document.getElementById('modal-body-custom').innerHTML = '';
+    document.getElementById('modal-title').innerText = `Update Kunci Cadangan — ${unit.Nopol_Aktif}`;
+
+    document.getElementById('dynamic-form').innerHTML = `
+      <div class="ref-banner">
+        Status saat ini: <b>${escapeHtml(currentRaw || 'Belum Dicek')}</b> • Lokasi: <b>${escapeHtml(getEffectiveLokasi(unit.Nopol_Aktif, unit))}</b>
+      </div>
+      <div class="form-group">
+        <label>Status Kunci Cadangan (Cek Mingguan)</label>
+        <select name="status_kunci">
+          <option value="Ada / Lengkap">Ada / Lengkap</option>
+          <option value="Dipakai / Dipinjam">Dipakai / Dipinjam</option>
+          <option value="Perlu Ganti Baterai">Perlu Ganti Baterai</option>
+          <option value="Hilang">Hilang</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Catatan Singkat (Opsional)</label>
+        <input name="catatan_kunci" placeholder="Misal: Loker 3 / Cek 4 Des 2026 / Pegang driver">
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="sub-btn" onclick="closeModal()">Batal</button>
+        <button type="submit" id="btn-submit" class="btn-add">Simpan Status Kunci</button>
+      </div>
+    `;
+    document.getElementById('modal').classList.remove('hidden');
+  }
+
+  function openUpdateKmModal(nopol) {
+    const unit = findKendaraanByNopol(nopol);
+    if (!unit) return;
+
+    currentFormType = 'update-km';
+    activeKmNopol = unit.Nopol_Aktif;
+    const kmLast = Math.max(
+      parseCurrency(getFieldFlexible(unit, ['KM_Terkini', 'KM Terkini'])),
+      parseCurrency(getFieldFlexible(unit, ['KM_Awal', 'KM Awal']))
+    );
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    document.getElementById('modal-box-el').classList.remove('wide');
+    document.getElementById('modal-body-custom').innerHTML = '';
+    document.getElementById('modal-title').innerText = `Update Odometer KM — ${unit.Nopol_Aktif}`;
+
+    document.getElementById('dynamic-form').innerHTML = `
+      <div class="ref-banner">
+        Unit: <b>${escapeHtml(unit.Merk_Tipe || '-')}</b> • Lokasi: <b>${escapeHtml(getEffectiveLokasi(unit.Nopol_Aktif, unit))}</b> • KM Terakhir: <b>${kmLast > 0 ? kmLast.toLocaleString('id-ID') + ' km' : 'Belum tercatat'}</b>
+      </div>
+      <div class="form-group"><label>KM Baru</label><input type="number" name="km_baru" required min="1" placeholder="Contoh: ${kmLast > 0 ? kmLast + 150 : 12500}"></div>
+      <div class="form-group"><label>Tanggal Update</label><input type="date" name="tanggal" value="${todayStr}" required></div>
+      <div class="form-group"><label>Petugas Update</label><input name="petugas" placeholder="Nama petugas HRGA / PIC"></div>
+      <div class="form-group"><label>Catatan (Opsional)</label><input name="catatan" placeholder="Misal: Monitoring mingguan"></div>
+      <label class="checkbox-row">
+        <input type="checkbox" name="koreksi_km" value="1">
+        <span>Koreksi KM (izinkan angka lebih kecil jika input sebelumnya salah)</span>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="sub-btn" onclick="closeModal()">Batal</button>
+        <button type="submit" id="btn-submit" class="btn-add">Simpan KM</button>
+      </div>
+    `;
+    document.getElementById('modal').classList.remove('hidden');
+  }
+
+  function openReturnPinjamModal(idPinjam) {
+    const item = (db.peminjamanSpare || []).find(p => (p.ID_Pinjam || '').toString().trim() === idPinjam.toString().trim());
+    if (!item) return;
+
+    currentFormType = 'return-pinjam';
+    activeReturnPinjam = item;
+    document.getElementById('modal-box-el').classList.remove('wide');
+    document.getElementById('modal-body-custom').innerHTML = '';
+    document.getElementById('modal-title').innerText = `Pengembalian Unit Spare — ${item.Nopol_Spare}`;
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    document.getElementById('dynamic-form').innerHTML = `
+      <div class="ref-banner">
+        Unit <b>${escapeHtml(item.Nopol_Spare)}</b> akan dikembalikan dari <b>${escapeHtml(item.Lokasi_Tujuan || '-')}</b> ke posisi asal (<b>${escapeHtml(item.Lokasi_Asal_Spare || '-')}</b>).
+      </div>
+      <div class="form-group"><label>Tanggal Kembali</label><input type="date" name="tgl_kembali" value="${todayStr}" required></div>
+      <div class="form-group"><label>KM Kembali (Opsional)</label><input type="number" name="km_kembali" placeholder="Contoh: 12850"></div>
+      <div class="modal-actions">
+        <button type="button" class="sub-btn" onclick="closeModal()">Batal</button>
+        <button type="submit" id="btn-submit" class="btn-add">Konfirmasi Kembali</button>
+      </div>
+    `;
+    document.getElementById('modal').classList.remove('hidden');
+  }
+
+  function updatePinjamOriginAuto(nopolSpareVal) {
+    const form = document.getElementById('dynamic-form');
+    if (!form || currentFormType !== 'peminjaman') return;
+    const originInput = form.querySelector('input[name="lokasi_asal"]');
+    if (!originInput) return;
+
+    const unit = findKendaraanByNopol(nopolSpareVal);
+    if (unit && unit.Lokasi_Penempatan) {
+      originInput.value = unit.Lokasi_Penempatan.toString().trim();
+    }
+  }
+
+  function updateCeklisReferenceInfo(nopolVal) {
+    const infoEl = document.getElementById('ceklis-ref-info');
+    if (!infoEl) return;
+    const unit = findKendaraanByNopol(nopolVal);
+    if (!unit) {
+      infoEl.innerHTML = 'Data master untuk Nopol ini belum ditemukan. Pastikan Nopol sesuai dengan <b>GA_Master_Kendaraan</b>.';
+      return;
+    }
+    const masterLoc = unit.Lokasi_Penempatan || '-';
+    const activeLoc = getEffectiveLokasi(nopolVal, unit);
+    const pic = unit.Nama_Pemegang_PIC || '-';
+    const merk = unit.Merk_Tipe || '-';
+    infoEl.innerHTML = `<b>Data di Sistem:</b> ${escapeHtml(merk)} • Master: <b>${escapeHtml(masterLoc)}</b> • Lokasi Aktif: <b>${escapeHtml(activeLoc)}</b> • PIC: <b>${escapeHtml(pic)}</b>`;
+
+    const locInput = document.querySelector('#dynamic-form input[name="lokasi_aktual"]');
+    const cekLocSelect = document.querySelector('#dynamic-form select[name="cek_lokasi"]');
+    if (locInput && cekLocSelect) {
+      const isSame = locInput.value.trim().toLowerCase() === activeLoc.toString().trim().toLowerCase();
+      cekLocSelect.value = isSame ? 'Sesuai Data' : 'Tidak Sesuai';
+      syncKesesuaianOtomatis();
+    }
+  }
+
+  function syncKesesuaianOtomatis() {
+    const form = document.getElementById('dynamic-form');
+    if (!form || currentFormType !== 'ceklis') return;
+    const cekLoc = form.querySelector('select[name="cek_lokasi"]')?.value || '';
+    const cekFisik = form.querySelector('select[name="cek_fisik"]')?.value || '';
+    const cekLengkap = form.querySelector('select[name="cek_kelengkapan"]')?.value || '';
+    const kesesuaianSelect = form.querySelector('select[name="status_kesesuaian"]');
+    if (!kesesuaianSelect) return;
+
+    const adaSelisih =
+      cekLoc === 'Tidak Sesuai' ||
+      cekFisik !== 'Baik / Layak' ||
+      cekLengkap !== 'Lengkap (STNK/Kunci/KIR)';
+    kesesuaianSelect.value = adaSelisih ? 'Selisih Data' : 'Sesuai';
+  }
+
+  function openDetailServisModal(servisIndex) {
+    const servisRow = (db.servis || [])[servisIndex];
+    if (!servisRow) return;
+
+    currentFormType = 'view-detail-servis';
+    const items = getDetailsForServis(servisRow);
+    const modalBox = document.getElementById('modal-box-el');
+    modalBox.classList.add('wide');
+
+    document.getElementById('modal-title').innerText =
+      `Rincian (${servisRow.Kategori_Perawatan || 'Servis'}) — ${servisRow.Nopol_Aktif || '-'} (${servisRow.Tanggal_Servis || '-'})`;
+
+    const rowsHtml = items.length
+      ? items.map((d, idx) => `
+          <tr>
+            <td>${idx + 1}</td>
+            <td>${escapeHtml(d.KM_Wkt_Service || servisRow.KM_Saat_Ini || '-')}</td>
+            <td>${escapeHtml(d.Uraian_Pekerjaan || '-')}</td>
+            <td>${escapeHtml(d.Sparepart_Diganti || '-')}</td>
+            <td>${escapeHtml(d.Jumlah || '-')}</td>
+            <td>${escapeHtml(d.Merk_Type || '-')}</td>
+            <td>${formatRupiah(d.Harga_Satuan || 0)}</td>
+            <td><b>${formatRupiah(d.Harga || 0)}</b></td>
+            <td>${escapeHtml(d.Keterangan || servisRow.Bengkel || '-')}</td>
+            <td>${escapeHtml(d.Estimasi_Service_Berikutnya || servisRow.Target_KM_Berikutnya || '-')}</td>
+          </tr>
+        `).join('')
+      : `<tr><td colspan="10" class="empty-row">Belum ada rincian item di tab GA_Detail_Servis untuk entri ini.</td></tr>`;
+
+    const mobileCardsHtml = items.length
+      ? items.map((d, idx) => `
+          <div class="m-item">
+            <div class="m-item-top">
+              <b>Item #${idx + 1}: ${escapeHtml(d.Uraian_Pekerjaan || d.Sparepart_Diganti || 'Pekerjaan')}</b>
+              <span class="badge bg-green">${formatRupiah(d.Harga || 0)}</span>
+            </div>
+            <div class="m-grid">
+              <div><span class="m-field-label">Sparepart / Bahan</span><span class="m-field-val">${escapeHtml(d.Sparepart_Diganti || '-')}</span></div>
+              <div><span class="m-field-label">Jumlah & Merk/Type</span><span class="m-field-val">${escapeHtml(d.Jumlah || '-')} • ${escapeHtml(d.Merk_Type || '-')}</span></div>
+              <div><span class="m-field-label">KM Wkt Service</span><span class="m-field-val">${escapeHtml(d.KM_Wkt_Service || '-')}</span></div>
+              <div><span class="m-field-label">Harga Satuan</span><span class="m-field-val">${formatRupiah(d.Harga_Satuan || 0)}</span></div>
+              <div><span class="m-field-label">Vendor / Bengkel / Ket</span><span class="m-field-val">${escapeHtml(d.Keterangan || servisRow.Bengkel || '-')}</span></div>
+              <div><span class="m-field-label">Estimasi Berikutnya</span><span class="m-field-val">${escapeHtml(d.Estimasi_Service_Berikutnya || '-')}</span></div>
+            </div>
+          </div>
+        `).join('')
+      : `<div class="empty-row">Belum ada rincian item di tab GA_Detail_Servis untuk entri ini.</div>`;
+
+    document.getElementById('modal-body-custom').innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>KM Wkt Service</th>
+              <th>Uraian Pekerjaan</th>
+              <th>Sparepart / Bahan</th>
+              <th>Jumlah</th>
+              <th>Merk/Type</th>
+              <th>Harga Satuan</th>
+              <th>Harga</th>
+              <th>Vendor / Keterangan</th>
+              <th>Estimasi Berikutnya</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <div class="mobile-list" style="display:flex;">${mobileCardsHtml}</div>
+      <div class="modal-actions">
+        <button type="button" class="sub-btn" onclick="closeModal()">Tutup</button>
+      </div>
+    `;
+    document.getElementById('dynamic-form').innerHTML = '';
+    document.getElementById('modal').classList.remove('hidden');
+  }
+
+  function addDetailItemRow() {
+    const form = document.getElementById('dynamic-form');
+    const selectedKat = form?.querySelector('select[name="kat"]')?.value || '';
+    const defaultUraian =
+      selectedKat === 'Modifikasi Karoseri' ? 'Modifikasi Box Karoseri' :
+      selectedKat === 'Pemasangan Stiker' ? 'Pemasangan Stiker Unit' : '';
+
+    const container = document.getElementById('servis-detail-rows');
+    if (!container) return;
+    const rowCard = document.createElement('div');
+    rowCard.className = 'detail-row-card';
+    rowCard.innerHTML = `
+      <div class="detail-items-header">
+        <span>Item Rincian</span>
+        <button type="button" class="btn-remove" onclick="this.closest('.detail-row-card').remove(); recalcServisTotal();">Hapus</button>
+      </div>
+      <div class="detail-row-grid">
+        <div class="form-group" style="margin-bottom:6px;">
+          <label>Uraian Pekerjaan</label>
+          <input class="d-uraian" value="${escapeAttr(defaultUraian)}" placeholder="Ganti Oli / Modifikasi Box / Stiker / Perbaikan">
+        </div>
+        <div class="form-group" style="margin-bottom:6px;">
+          <label>Sparepart / Bahan Diganti</label>
+          <input class="d-sparepart" placeholder="Filter Oli / Sekat Box / Vinyl / Ban">
+        </div>
+        <div class="form-group" style="margin-bottom:6px;">
+          <label>Jumlah (Qty / Liter / Lembar)</label>
+          <input class="d-jumlah" placeholder="Contoh: 4 / 3LTR / 1 Set">
+        </div>
+        <div class="form-group" style="margin-bottom:6px;">
+          <label>Merk / Type / Bahan</label>
+          <input class="d-merk" placeholder="KIXX / Aluminium / Oracal">
+        </div>
+        <div class="form-group" style="margin-bottom:6px;">
+          <label>Harga Satuan (Rp)</label>
+          <input type="number" class="d-satuan" value="0" oninput="recalcServisTotal()">
+        </div>
+        <div class="form-group" style="margin-bottom:6px;">
+          <label>Harga / Total Item (Rp)</label>
+          <input type="number" class="d-harga" value="0" oninput="recalcServisTotal()">
+        </div>
+        <div class="form-group" style="margin-bottom:4px;">
+          <label>Vendor / Bengkel Item</label>
+          <input class="d-vendor" placeholder="Nama vendor karoseri / stiker / bengkel">
+        </div>
+        <div class="form-group" style="margin-bottom:4px;">
+          <label>KM Wkt / Catatan Tambahan</label>
+          <input class="d-ket" placeholder="KM saat dikerjakan / catatan">
+        </div>
+      </div>
+    `;
+    container.appendChild(rowCard);
+  }
+
+  function recalcServisTotal() {
+    const form = document.getElementById('dynamic-form');
+    const biayaInput = form ? form.querySelector('input[name="biaya"]') : null;
+    if (!biayaInput) return;
+
+    let total = 0;
+    document.querySelectorAll('#servis-detail-rows .detail-row-card').forEach(card => {
+      total += parseCurrency(card.querySelector('.d-harga')?.value || 0);
+    });
+    if (total > 0) {
+      biayaInput.value = total;
+    }
+  }
+
+  function recalcLegalitasAkumulasi() {
+    const form = document.getElementById('dynamic-form');
+    if (!form) return;
+    const stnk = parseCurrency(form.querySelector('input[name="biaya_stnk"]')?.value || 0);
+    const pajak = parseCurrency(form.querySelector('input[name="biaya_pajak"]')?.value || 0);
+    const akumInput = form.querySelector('input[name="akumulasi_budget"]');
+    if (akumInput) {
+      akumInput.value = stnk + pajak;
+    }
+  }
+
+  function openModal(type, presetNopol) {
+    currentFormType = type;
+    activeReturnPinjam = null;
+    const modalBox = document.getElementById('modal-box-el');
+    modalBox.classList.remove('wide');
+    document.getElementById('modal-body-custom').innerHTML = '';
+
+    const defaultLokasi = selectedLocation !== 'ALL' ? selectedLocation : 'Kantor Porong';
+    const defaultBulan = selectedBulanDana !== 'ALL' ? selectedBulanDana : 'Februari';
+    const todayStr = new Date().toISOString().slice(0, 10);
+    let html = '';
+
+    if (type === 'kendaraan') {
+      document.getElementById('modal-title').innerText = 'Tambah Master Kendaraan (Unit Insidental)';
+      html = `
+        <div class="form-group"><label>Nopol Aktif</label><input name="nopol" required placeholder="Misal: W8279QJ"></div>
+        <div class="form-group"><label>Nopol Lama (Opsional)</label><input name="nopol_lama" placeholder="B1818TAY"></div>
+        <div class="form-group"><label>Nama PT</label><input name="pt" value="PT GII" required></div>
+        <div class="form-group"><label>Kategori Unit</label><select name="kat"><option>Mobil Box Dapur</option><option>Mobil Operasional</option><option>Motor SPPI</option></select></div>
+        <div class="form-group"><label>Merk / Tipe</label><input name="merk" required placeholder="Suzuki Carry"></div>
+        <div class="form-group"><label>Vendor Karoseri</label><input name="karoseri" placeholder="Bp. Ulum"></div>
+        <div class="form-group"><label>Lokasi Dapur / SPPG</label><input name="lokasi" value="${escapeAttr(defaultLokasi)}" required placeholder="Kantor Porong / SPPG A / Candi 1"></div>
+        <div class="form-group"><label>Status Distribusi</label><select name="status_distribusi"><option>Terkirim / Aktif di Dapur</option><option>Standby Pool / Belum Terkirim</option></select></div>
+        <div class="form-group"><label>Nama Pemegang / PIC</label><input name="pic" required></div>
+        <div class="form-group"><label>KM Awal (Opsional)</label><input type="number" name="km_awal" value="0" min="0"></div>
+        <div class="form-group"><label>Posisi BPKB</label><select name="bpkb"><option>Kantor</option><option>Leasing</option><option>Bank</option></select></div>
+        <div class="form-group"><label>Status Kunci Cadangan Awal</label><select name="kunci_cadangan"><option>Ada / Lengkap</option><option>Dipakai / Dipinjam</option><option>Belum Dicek</option></select></div>
+      `;
+    } else if (type === 'legalitas') {
+      document.getElementById('modal-title').innerText = 'Jatuh Tempo Sejajar per Nopol';
+      html = `
+        <div class="form-group"><label>Nopol Kendaraan</label><input list="nopol-datalist" name="nopol" required placeholder="Ketik atau pilih Nopol..."></div>
+        <div class="form-group"><label>Vendor / Asuransi</label><input name="vendor" placeholder="Samsat / Dishub / Asuransi Sinar Mas"></div>
+        <div class="form-group"><label>1. Jatuh Tempo STNK Tahunan</label><input type="date" name="tgl_stnk_tahunan"></div>
+        <div class="form-group"><label>2. Jatuh Tempo NOPOL 5 Tahunan</label><input type="date" name="tgl_nopol_5_tahunan"></div>
+        <div class="form-group"><label>3. Jatuh Tempo KIR</label><input type="date" name="tgl_kir"></div>
+        <div class="form-group"><label>4. Jatuh Tempo Asuransi</label><input type="date" name="tgl_asuransi"></div>
+        <div class="form-group"><label>Biaya STNK (Rp)</label><input type="number" name="biaya_stnk" value="0" oninput="recalcLegalitasAkumulasi()"></div>
+        <div class="form-group"><label>Biaya Pajak (Rp)</label><input type="number" name="biaya_pajak" value="0" oninput="recalcLegalitasAkumulasi()"></div>
+        <div class="form-group"><label>Akumulasi Budget (Rp)</label><input type="number" name="akumulasi_budget" value="0"></div>
+        <div class="form-group">
+          <label>Permintaan Dana (Bulan)</label>
+          <select name="permintaan_dana">
+            <option ${defaultBulan === 'Januari' ? 'selected' : ''}>Januari</option>
+            <option ${defaultBulan === 'Februari' ? 'selected' : ''}>Februari</option>
+            <option ${defaultBulan === 'Maret' ? 'selected' : ''}>Maret</option>
+            <option ${defaultBulan === 'April' ? 'selected' : ''}>April</option>
+            <option ${defaultBulan === 'Mei' ? 'selected' : ''}>Mei</option>
+            <option ${defaultBulan === 'Juni' ? 'selected' : ''}>Juni</option>
+            <option ${defaultBulan === 'Juli' ? 'selected' : ''}>Juli</option>
+            <option ${defaultBulan === 'Agustus' ? 'selected' : ''}>Agustus</option>
+            <option ${defaultBulan === 'September' ? 'selected' : ''}>September</option>
+            <option ${defaultBulan === 'Oktober' ? 'selected' : ''}>Oktober</option>
+            <option ${defaultBulan === 'November' ? 'selected' : ''}>November</option>
+            <option ${defaultBulan === 'Desember' ? 'selected' : ''}>Desember</option>
+          </select>
+        </div>
+      `;
+    } else if (type === 'gabungan') {
+      document.getElementById('modal-title').innerText = 'Input Servis, Karoseri, Stiker & Insiden Unit';
+      html = `
+        <div class="form-group">
+          <label>Nopol Kendaraan</label>
+          <input list="nopol-datalist" name="nopol" required placeholder="Ketik atau pilih Nopol..." oninput="onAlurGabunganChange()">
+        </div>
+        <div class="form-group"><label>Tanggal Kejadian / Pekerjaan</label><input type="date" name="tgl" value="${todayStr}" required></div>
+        <div class="form-group">
+          <label>Pilih Alur Pencatatan</label>
+          <select name="alur_tipe" onchange="onAlurGabunganChange()">
+            <option value="perawatan">1. Perawatan / Karoseri / Stiker (Rutin / Modifikasi / Ban)</option>
+            <option value="insiden_non_asuransi">2. Insiden / Laka Kecil / Kerusakan Non-Asuransi</option>
+            <option value="klaim_asuransi">3. Kecelakaan — Masuk Bengkel (Klaim Asuransi)</option>
+          </select>
+        </div>
+        <div id="gabungan-insurance-banner" class="ref-banner">Pilih alur dan Nopol untuk menyesuaikan form secara otomatis.</div>
+
+        <div id="gabungan-insiden-box" class="sub-section-box hidden">
+          <div class="sub-section-title">Data Insiden / Case</div>
+          <div class="form-group"><label>Nama Driver / PIC</label><input name="pic" placeholder="Nama driver atau PIC unit"></div>
+          <div class="form-group">
+            <label>Jenis Case</label>
+            <select name="jenis_case">
+              <option value="Kecelakaan (Klaim Asuransi)">Kecelakaan (Klaim Asuransi)</option>
+              <option value="Laka Kecil / Insiden Ringan">Laka Kecil / Insiden Ringan (Tambal Ban, Lecet, dll)</option>
+              <option value="Kecelakaan (Non-Asuransi)">Kecelakaan (Non-Asuransi)</option>
+              <option value="Mogok / Kerusakan / Ganti Part">Mogok / Kerusakan / Ganti Part</option>
+              <option value="Tilang / Administrasi">Tilang / Administrasi</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Jalur Penanganan</label>
+            <select name="jalur_penanganan">
+              <option value="Non-Asuransi (Mandiri)">Non-Asuransi (Mandiri)</option>
+              <option value="Klaim Asuransi">Klaim Asuransi</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Kronologi Kejadian</label><textarea name="kronologi" rows="2" placeholder="Jelaskan kronologi kejadian..."></textarea></div>
+          <div class="form-group"><label>Estimasi Biaya / Own Risk (Rp)</label><input type="number" name="estimasi_biaya" value="0"></div>
+          <div class="form-group"><label>Status Case</label><select name="status_case"><option>Open</option><option>On Progress</option><option>Closed</option></select></div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="gabungan-ada-bengkel" onchange="onAlurGabunganChange()">
+            <span>Catat juga pengerjaan bengkel / pembelian sparepart / rincian item</span>
+          </label>
+        </div>
+
+        <div id="gabungan-bengkel-box" class="sub-section-box">
+          <div class="sub-section-title">Data Bengkel / Vendor & Rincian Pekerjaan</div>
+          <div class="form-group">
+            <label>Kategori Pekerjaan</label>
+            <select name="kat">
+              <option>Ganti Oli Rutin</option>
+              <option>Servis Berkala Dapur</option>
+              <option>Modifikasi Karoseri</option>
+              <option>Pemasangan Stiker</option>
+              <option>Ganti Ban</option>
+              <option>Perbaikan Insiden / Kecelakaan</option>
+              <option>Perbaikan Berat</option>
+            </select>
+          </div>
+          <div class="form-group"><label>KM Saat Ini</label><input type="number" name="km" placeholder="Contoh: 12500"></div>
+          <div class="form-group"><label>Target KM Berikutnya (Opsional)</label><input type="number" name="next_km" placeholder="Kosongkan jika bukan servis KM"></div>
+          <div class="form-group"><label>Target Tgl Ganti Oli Berikutnya (Opsional)</label><input type="date" name="next_tgl"></div>
+          <div class="form-group"><label>Nama Bengkel / Vendor Karoseri / Vendor Stiker</label><input name="bengkel" placeholder="Bengkel rekanan / bengkel umum / vendor karoseri/stiker"></div>
+          <div class="form-group"><label>Total Biaya Bengkel / Item (Rp)</label><input type="number" name="biaya" value="0"></div>
+
+          <div class="detail-items-box">
+            <div class="detail-items-header">
+              <span>Rincian Item (GA_Detail_Servis)</span>
+              <button type="button" class="btn-mini" onclick="addDetailItemRow()">+ Tambah Item</button>
+            </div>
+            <div id="servis-detail-rows"></div>
+          </div>
+        </div>
+      `;
+    } else if (type === 'ceklis') {
+      document.getElementById('modal-title').innerText = 'Ceklis Aktual Unit vs Data Sistem';
+      html = `
+        <div class="form-group">
+          <label>Nopol Kendaraan</label>
+          <input list="nopol-datalist" name="nopol" value="${escapeAttr(presetNopol || '')}" required placeholder="Ketik atau pilih Nopol..." oninput="updateCeklisReferenceInfo(this.value)">
+        </div>
+        <div id="ceklis-ref-info" class="ref-banner">Pilih atau ketik Nopol untuk melihat data lokasi & PIC yang tercatat di sistem.</div>
+        <div class="form-group"><label>Tanggal Cek Aktual</label><input type="date" name="tgl_cek" value="${todayStr}" required></div>
+        <div class="form-group"><label>Lokasi Aktual Saat Ini</label><input name="lokasi_aktual" value="${escapeAttr(defaultLokasi)}" required placeholder="Contoh: Kantor Porong" oninput="updateCeklisReferenceInfo(this.form.nopol.value)"></div>
+        <div class="form-group">
+          <label>Status Operasional Aktual</label>
+          <select name="status_ops">
+            <option>Terparkir / Belum Digunakan</option>
+            <option>Operasional Aktif</option>
+            <option>Perbaikan / Bengkel</option>
+            <option>Mutasi</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Cek Lokasi vs Data Sistem</label>
+          <select name="cek_lokasi" onchange="syncKesesuaianOtomatis()">
+            <option>Sesuai Data</option>
+            <option>Tidak Sesuai</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Cek Kondisi Fisik</label>
+          <select name="cek_fisik" onchange="syncKesesuaianOtomatis()">
+            <option>Baik / Layak</option>
+            <option>Perlu Perbaikan</option>
+            <option>Aki Lemah / Ban Kempes</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Cek Kelengkapan (STNK, Kunci, KIR)</label>
+          <select name="cek_kelengkapan" onchange="syncKesesuaianOtomatis()">
+            <option>Lengkap (STNK/Kunci/KIR)</option>
+            <option>Kurang / Tidak Ada</option>
+          </select>
+        </div>
+        <div class="form-group"><label>KM Aktual (Opsional)</label><input type="number" name="km_aktual" placeholder="Contoh: 12500"></div>
+        <div class="form-group"><label>Nama Petugas Cek</label><input name="petugas" required placeholder="Nama petugas HRGA / lapangan"></div>
+        <div class="form-group">
+          <label>Status Kesesuaian Data vs Aktual</label>
+          <select name="status_kesesuaian">
+            <option>Sesuai</option>
+            <option>Selisih Data</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Catatan Temuan / Perbedaan Data</label><textarea name="catatan" rows="2" placeholder="Contoh: Unit masih terparkir di Kantor Porong, lokasi di master belum diupdate"></textarea></div>
+      `;
+    } else if (type === 'peminjaman') {
+      document.getElementById('modal-title').innerText = 'Input Peminjaman Mobil Spare';
+      const presetUnit = presetNopol ? findKendaraanByNopol(presetNopol) : null;
+      const presetOrigin = (presetUnit && presetUnit.Lokasi_Penempatan) ? presetUnit.Lokasi_Penempatan.toString().trim() : 'Kantor Porong';
+      html = `
+        <div class="form-group"><label>Tanggal Mulai Pinjam</label><input type="date" name="tgl_mulai" value="${todayStr}" required></div>
+        <div class="form-group">
+          <label>Nopol Mobil Spare (Dapur Belum Aktif)</label>
+          <input list="nopol-datalist" name="nopol_spare" value="${escapeAttr(presetNopol || '')}" required placeholder="Pilih/ketik Nopol mobil spare..." oninput="updatePinjamOriginAuto(this.value)">
+        </div>
+        <div class="form-group">
+          <label>Lokasi Asal Mobil Spare</label>
+          <input name="lokasi_asal" value="${escapeAttr(presetOrigin)}" required placeholder="Contoh: Kantor Porong / Dapur Belum Aktif">
+        </div>
+        <div class="form-group">
+          <label>Nopol Mobil Digantikan (Masuk Bengkel)</label>
+          <input list="nopol-datalist" name="nopol_digantikan" required placeholder="Pilih/ketik Nopol mobil dapur aktif yang servis...">
+        </div>
+        <div class="form-group">
+          <label>Lokasi Tujuan (Dapur Aktif Peminjam)</label>
+          <input name="lokasi_tujuan" required placeholder="Contoh: Candi 1 / Sepande / SPPG A">
+        </div>
+        <div class="form-group"><label>Nama PIC / Driver Peminjam</label><input name="pic_peminjam" required placeholder="Nama penanggung jawab di lokasi tujuan"></div>
+        <div class="form-group"><label>KM Keluar (Opsional)</label><input type="number" name="km_keluar" placeholder="Contoh: 12400"></div>
+        <div class="form-group"><label>Keterangan / Alasan Bengkel</label><textarea name="keterangan" rows="2" placeholder="Contoh: Unit utama ganti oli / perbaikan box / servis rutin"></textarea></div>
+      `;
+    }
+
+    html += `
+      <div class="modal-actions">
+        <button type="button" class="sub-btn" onclick="closeModal()">Batal</button>
+        <button type="submit" id="btn-submit" class="btn-add">Simpan Data</button>
+      </div>
+    `;
+    document.getElementById('dynamic-form').innerHTML = html;
+    if (type === 'gabungan') {
+      addDetailItemRow();
+      onAlurGabunganChange();
+    } else if (type === 'ceklis' && presetNopol) {
+      updateCeklisReferenceInfo(presetNopol);
+    } else if (type === 'peminjaman' && presetNopol) {
+      updatePinjamOriginAuto(presetNopol);
+    }
+    document.getElementById('modal').classList.remove('hidden');
+  }
+
+  function closeModal() {
+    document.getElementById('modal').classList.add('hidden');
+  }
+
+  function submitForm(e) {
+    e.preventDefault();
+    const btnSubmit = document.getElementById('btn-submit');
+    if (btnSubmit) {
+      btnSubmit.disabled = true;
+      btnSubmit.innerText = 'Menyimpan...';
+    }
+
+    const f = new FormData(e.target);
+    const defaultBtnLabel =
+      currentFormType === 'return-pinjam' ? 'Konfirmasi Kembali' :
+      currentFormType === 'kunci-cadangan' ? 'Simpan Status Kunci' :
+      currentFormType === 'update-km' ? 'Simpan KM' : 'Simpan Data';
+
+    if (currentFormType === 'kunci-cadangan' && activeKunciNopol) {
+      const statusKunci = (f.get('status_kunci') || '').toString().trim();
+      const catatanKunci = (f.get('catatan_kunci') || '').toString().trim();
+      google.script.run
+        .withSuccessHandler(() => {
+          closeModal();
+          loadData(true);
+        })
+        .withFailureHandler(err => {
+          resetSubmitButton(btnSubmit, 'Simpan Status Kunci');
+          alert('Gagal memperbarui kunci cadangan: ' + err.message);
+        })
+        .updateKunciCadangan({
+          nopol: activeKunciNopol,
+          status_kunci: statusKunci,
+          catatan_kunci: catatanKunci
+        });
+      return;
+    }
+
+    if (currentFormType === 'update-km' && activeKmNopol) {
+      const kmBaruVal = parseCurrency(f.get('km_baru') || 0);
+      if (kmBaruVal <= 0) {
+        alert('Angka KM baru harus lebih dari 0.');
+        resetSubmitButton(btnSubmit, 'Simpan KM');
+        return;
+      }
+      google.script.run
+        .withSuccessHandler(() => {
+          closeModal();
+          loadData(true);
+        })
+        .withFailureHandler(err => {
+          resetSubmitButton(btnSubmit, 'Simpan KM');
+          alert('Gagal memperbarui KM: ' + err.message);
+        })
+        .updateVehicleOdometer({
+          nopol: activeKmNopol,
+          km_baru: kmBaruVal,
+          tanggal: f.get('tanggal') || '',
+          petugas: f.get('petugas') || '',
+          catatan: f.get('catatan') || '',
+          koreksi_km: Boolean(f.get('koreksi_km'))
+        });
+      return;
+    }
+
+    if (currentFormType === 'kendaraan' || currentFormType === 'legalitas' || currentFormType === 'gabungan' || currentFormType === 'ceklis') {
+      const nopolCheck = (f.get('nopol') || '').toString().trim();
+      if (!nopolCheck) {
+        alert('Nopol kendaraan wajib diisi.');
+        resetSubmitButton(btnSubmit, defaultBtnLabel);
+        return;
+      }
+    }
+
+    if (currentFormType === 'peminjaman') {
+      const spareCheck = (f.get('nopol_spare') || '').toString().trim();
+      const digantiCheck = (f.get('nopol_digantikan') || '').toString().trim();
+      if (!spareCheck || !digantiCheck) {
+        alert('Nopol mobil spare dan Nopol mobil yang digantikan wajib diisi.');
+        resetSubmitButton(btnSubmit, defaultBtnLabel);
+        return;
+      }
+    }
+
+    const numericFields = ['biaya_stnk', 'biaya_pajak', 'akumulasi_budget', 'estimasi_biaya', 'biaya', 'km', 'next_km', 'km_aktual', 'km_keluar', 'km_kembali', 'km_awal'];
+    for (const fieldName of numericFields) {
+      const rawVal = f.get(fieldName);
+      if (rawVal !== null && String(rawVal).trim() !== '' && parseCurrency(rawVal) < 0) {
+        alert('Nilai angka/biaya tidak boleh negatif.');
+        resetSubmitButton(btnSubmit, defaultBtnLabel);
+        return;
+      }
+    }
+
+    const stamp = Date.now().toString().slice(-4);
+    const id = 'ID-' + stamp;
+
+    if (currentFormType === 'return-pinjam' && activeReturnPinjam) {
+      const tglKembali = f.get('tgl_kembali') || '';
+      const kmKembali = f.get('km_kembali') ? parseCurrency(f.get('km_kembali')) : '';
+      google.script.run
+        .withSuccessHandler(() => {
+          closeModal();
+          loadData(true);
+        })
+        .withFailureHandler(err => {
+          resetSubmitButton(btnSubmit, 'Konfirmasi Kembali');
+          alert('Gagal memperbarui pengembalian: ' + err.message);
+        })
+        .updatePeminjamanStatus(activeReturnPinjam.ID_Pinjam, 'Dikembalikan', tglKembali, kmKembali);
+      return;
+    }
+
+    if (currentFormType === 'kendaraan') {
+      google.script.run
+        .withSuccessHandler(() => {
+          closeModal();
+          loadData(true);
+        })
+        .withFailureHandler(err => {
+          resetSubmitButton(btnSubmit, 'Simpan Data');
+          alert('Gagal menambah unit: ' + err.message);
+        })
+        .addMasterKendaraan({
+          nopol: f.get('nopol'),
+          nopol_lama: f.get('nopol_lama'),
+          pt: f.get('pt'),
+          kat: f.get('kat'),
+          merk: f.get('merk'),
+          karoseri: f.get('karoseri'),
+          lokasi: f.get('lokasi'),
+          status_distribusi: f.get('status_distribusi'),
+          pic: f.get('pic'),
+          km_awal: parseCurrency(f.get('km_awal') || 0),
+          bpkb: f.get('bpkb'),
+          kunci_cadangan: f.get('kunci_cadangan')
+        });
+      return;
+    }
+
+    if (currentFormType === 'gabungan') {
+      const alur = f.get('alur_tipe') || 'perawatan';
+      const nopol = f.get('nopol');
+      const tgl = f.get('tgl');
+      const bengkel = (f.get('bengkel') || '').toString().trim();
+      const km = f.get('km') ? parseCurrency(f.get('km')) : '';
+      const nextKm = f.get('next_km') ? parseCurrency(f.get('next_km')) : '';
+      const adaBengkelChecked = Boolean(document.getElementById('gabungan-ada-bengkel')?.checked);
+      const includeBengkel = (alur === 'perawatan') || (alur === 'klaim_asuransi') || (alur === 'insiden_non_asuransi' && adaBengkelChecked);
+
+      const detailRows = [];
+      if (includeBengkel) {
+        document.querySelectorAll('#servis-detail-rows .detail-row-card').forEach((card, idx) => {
+          const uraian = card.querySelector('.d-uraian')?.value.trim() || '';
+          const sparepart = card.querySelector('.d-sparepart')?.value.trim() || '';
+          const jumlah = card.querySelector('.d-jumlah')?.value.trim() || '';
+          const merk = card.querySelector('.d-merk')?.value.trim() || '';
+          const satuan = parseCurrency(card.querySelector('.d-satuan')?.value || 0);
+          const harga = parseCurrency(card.querySelector('.d-harga')?.value || 0);
+          const vendorItem = card.querySelector('.d-vendor')?.value.trim() || bengkel;
+          const ketExtra = card.querySelector('.d-ket')?.value.trim() || '';
+
+          if (uraian || sparepart || jumlah || merk || satuan || harga || vendorItem || ketExtra) {
+            const detId = `DTL-${stamp}-${idx + 1}`;
+            const ketGabung = [vendorItem, ketExtra].filter(Boolean).join(' - ');
+            const kmWkt = km ? (nextKm ? `KM ${km} - ${nextKm}` : `KM ${km}`) : '';
+            detailRows.push([
+              detId, id, tgl, nopol, kmWkt, uraian, sparepart, jumlah, merk, satuan, harga, ketGabung, nextKm ? `KM ${nextKm}` : ''
+            ]);
+          }
+        });
+      }
+
+      let caseRow = null;
+      if (alur === 'insiden_non_asuransi' || alur === 'klaim_asuransi') {
+        const ins = getInsuranceInfoForNopol(nopol);
+        const jenisCase = alur === 'klaim_asuransi'
+          ? (ins.hasInsurance ? 'Kecelakaan (Klaim Asuransi)' : 'Kecelakaan (Non-Asuransi)')
+          : (f.get('jenis_case') || 'Laka Kecil / Insiden Ringan');
+        const jalurPenanganan = alur === 'klaim_asuransi'
+          ? (ins.hasInsurance ? 'Klaim Asuransi' : 'Non-Asuransi (Mandiri)')
+          : 'Non-Asuransi (Mandiri)';
+
+        caseRow = {
+          ID_Case: id,
+          Tanggal_Kejadian: tgl,
+          Nopol_Aktif: nopol,
+          PIC_Driver: f.get('pic') || '',
+          Jenis_Case: jenisCase,
+          Jalur_Penanganan: jalurPenanganan,
+          Kronologi: f.get('kronologi') || '',
+          Bengkel_Tujuan: bengkel,
+          Estimasi_Biaya: parseCurrency(f.get('estimasi_biaya') || 0),
+          Status_Case: f.get('status_case') || 'Open'
+        };
+      }
+
+      const servisRow = includeBengkel
+        ? [
+            id,
+            tgl,
+            nopol,
+            f.get('kat') || (alur === 'klaim_asuransi' ? 'Perbaikan Insiden / Kecelakaan' : 'Perawatan'),
+            km,
+            nextKm,
+            f.get('next_tgl') || '',
+            '',
+            bengkel,
+            parseCurrency(f.get('biaya') || 0)
+          ]
+        : null;
+
+      google.script.run
+        .withSuccessHandler(() => {
+          closeModal();
+          loadData(true);
+        })
+        .withFailureHandler(err => {
+          resetSubmitButton(btnSubmit, 'Simpan Data');
+          alert('Gagal menyimpan data gabungan: ' + err.message);
+        })
+        .addCombinedCaseAndService({
+          caseRow: caseRow,
+          servisRow: servisRow,
+          detailRows: detailRows
+        });
+      return;
+    }
+
+    let sheet = '', row = [];
+    if (currentFormType === 'legalitas') {
+      const biayaStnk = parseCurrency(f.get('biaya_stnk') || 0);
+      const biayaPajak = parseCurrency(f.get('biaya_pajak') || 0);
+      const akumBudget = f.get('akumulasi_budget') !== ''
+        ? parseCurrency(f.get('akumulasi_budget'))
+        : (biayaStnk + biayaPajak);
+      const permintaanDana = f.get('permintaan_dana') || '';
+
+      sheet = 'GA_Legalitas_Dokumen';
+      row = [
+        id, f.get('nopol'), f.get('vendor') || '',
+        f.get('tgl_stnk_tahunan') || '', f.get('tgl_nopol_5_tahunan') || '',
+        f.get('tgl_kir') || '', f.get('tgl_asuransi') || '',
+        biayaStnk, biayaPajak, akumBudget, permintaanDana
+      ];
+    } else if (currentFormType === 'ceklis') {
+      sheet = 'GA_Ceklis_Aktual';
+      row = [
+        'CHK-' + stamp, f.get('tgl_cek'), f.get('nopol'), f.get('lokasi_aktual'),
+        f.get('status_ops'), f.get('cek_lokasi'), f.get('cek_fisik'), f.get('cek_kelengkapan'),
+        f.get('km_aktual') ? parseCurrency(f.get('km_aktual')) : '', f.get('petugas'),
+        f.get('status_kesesuaian'), f.get('catatan')
+      ];
+    } else if (currentFormType === 'peminjaman') {
+      sheet = 'GA_Peminjaman_Spare';
+      row = [
+        'PNJ-' + stamp, f.get('tgl_mulai'), '', f.get('nopol_spare'),
+        f.get('lokasi_asal'), f.get('nopol_digantikan'), f.get('lokasi_tujuan'),
+        f.get('pic_peminjam'), f.get('km_keluar') ? parseCurrency(f.get('km_keluar')) : '',
+        '', 'Dipinjam', f.get('keterangan')
+      ];
+    }
+
+    google.script.run
+      .withSuccessHandler(() => {
+        closeModal();
+        loadData(true);
+      })
+      .withFailureHandler(err => {
+        resetSubmitButton(btnSubmit, 'Simpan Data');
+        alert('Gagal menyimpan data: ' + err.message);
+      })
+      .addData(sheet, row);
+  }
+
+  function syncAdminButtonLabel() {
+    const btn = document.getElementById('btn-admin-mode');
+    if (!btn) return;
+    btn.innerText = isAdminMode ? 'Mode Admin: ON' : 'Mode Admin: OFF';
+    btn.classList.toggle('admin-active', isAdminMode);
+  }
+
+  function toggleAdminMode() {
+    if (isAdminMode) {
+      isAdminMode = false;
+      adminPinValue = '';
+      syncAdminButtonLabel();
+      renderAll();
+      return;
+    }
+    const pin = prompt('Masukkan PIN Admin untuk mengaktifkan mode hapus data:');
+    if (!pin) return;
+    adminPinValue = pin.trim();
+    isAdminMode = true;
+    syncAdminButtonLabel();
+    renderAll();
+  }
+
+  function handleDeleteCombinedByIndex(idx) {
+    const item = latestRenderedGabungan[idx];
+    if (item) handleDeleteRow(item);
+  }
+
+  function handleDeleteRow(item) {
+    if (!isAdminMode || !item) return;
+
+    const raw = item.rawRow || {};
+    const nopolVal = item.nopol || raw.Nopol_Aktif || '';
+    const tanggalVal = item.tanggal || raw.Tanggal_Servis || raw.Tanggal_Kejadian || '';
+    const kategoriVal = item.tipeLabel || raw.Kategori_Perawatan || raw.Jenis_Case || '';
+    const idCase = raw.ID_Case || item.idCase || '';
+    const idServis = raw.ID_Servis || '';
+
+    const label = `${nopolVal || '-'} | ${tanggalVal || '-'} | ${kategoriVal || '-'}`;
+    if (!confirm(`Yakin ingin menghapus data salah input berikut?\n\n${label}`)) return;
+
+    const isCase = item.sourceType === 'case' || Boolean(idCase);
+    const payload = isCase
+      ? {
+          pin: adminPinValue,
+          recordType: 'CASE',
+          match: idCase
+            ? { ID_Case: idCase }
+            : { Nopol_Aktif: nopolVal, Tanggal_Kejadian: tanggalVal }
+        }
+      : {
+          pin: adminPinValue,
+          recordType: 'SERVIS',
+          match: idServis
+            ? { ID_Servis: idServis }
+            : { Nopol_Aktif: nopolVal, Tanggal_Servis: tanggalVal, Kategori_Perawatan: kategoriVal },
+          detailMatch: {
+            ID_Servis: idServis,
+            Nopol_Aktif: nopolVal,
+            Tanggal_Servis: tanggalVal
+          }
+        };
+
+    google.script.run
+      .withSuccessHandler(function(res) {
+        if (res && res.data) {
+          db = res.data;
+          populateLocationFilter();
+          populateBulanDanaFilter();
+          populateNopolDatalist();
+          renderAll();
+        } else {
+          loadData(true);
+        }
+        alert('Data berhasil dihapus dari spreadsheet.');
+      })
+      .withFailureHandler(function(err) {
+        alert('Gagal menghapus data: ' + (err && err.message ? err.message : err));
+      })
+      .deletePortalRecord(payload);
+  }
+</script>
+</body>
+</html>

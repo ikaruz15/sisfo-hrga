@@ -1,0 +1,813 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'idris.admkantor@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptNum(data, field) {
+      return !(field in data) || (data[field] is int || data[field] is float);
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidTimestampsOnCreate(data) {
+      return data.createdAt == request.time && data.updatedAt == request.time;
+    }
+
+    function hasValidTimestampsOnUpdate() {
+      return incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().ownerUid == existing().ownerUid;
+    }
+
+    function vehicleExistsAfter(vehicleId) {
+      return isValidId(vehicleId) && existsAfter(/databases/$(database)/documents/vehicles/$(vehicleId));
+    }
+
+    function serviceExistsAfter(serviceId) {
+      return isValidId(serviceId) && existsAfter(/databases/$(database)/documents/services/$(serviceId));
+    }
+
+    // 3. Entity Validation Blueprints (No existing() or diff() inside helpers)
+    function isValidVehicle(data) {
+      return data.keys().hasAll([
+        'vehicle_id', 'nomor_polisi', 'merk_tipe', 'status_operasional',
+        'status_kunci_cadangan', 'is_archived', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'vehicle_id', 'kode_aset', 'nomor_polisi', 'nopol_lama', 'nama_pt',
+        'no_rangka', 'no_mesin', 'merk_tipe', 'jenis_kendaraan', 'tahun_pembuatan',
+        'vendor_karoseri', 'kapasitas', 'lokasi_penempatan', 'lokasi_fisik',
+        'status_distribusi', 'posisi_bpkb', 'pic_nama', 'pic_jabatan',
+        'status_operasional', 'status_kunci_cadangan', 'lokasi_stnk',
+        'km_terakhir', 'tgl_periksa_terakhir', 'is_archived', 'updated_at',
+        'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.vehicle_id) &&
+      isStr(data.nomor_polisi, 2, 32) &&
+      isStr(data.merk_tipe, 1, 160) &&
+      isStr(data.status_operasional, 1, 40) &&
+      data.status_operasional in ['Aktif', 'Standby Pool', 'Bengkel', 'Bermasalah', 'Cadangan', 'Nonaktif'] &&
+      isStr(data.status_kunci_cadangan, 1, 40) &&
+      data.status_kunci_cadangan in ['Tersedia', 'Tidak tersedia', 'Dalam proses pengadaan', 'Hilang', 'Belum diperiksa'] &&
+      data.is_archived is bool &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'kode_aset', 64) &&
+      isOptStr(data, 'nopol_lama', 32) &&
+      isOptStr(data, 'nama_pt', 120) &&
+      isOptStr(data, 'no_rangka', 64) &&
+      isOptStr(data, 'no_mesin', 64) &&
+      isOptStr(data, 'jenis_kendaraan', 80) &&
+      isOptNum(data, 'tahun_pembuatan') &&
+      isOptStr(data, 'vendor_karoseri', 120) &&
+      isOptStr(data, 'kapasitas', 80) &&
+      isOptStr(data, 'lokasi_penempatan', 120) &&
+      isOptStr(data, 'lokasi_fisik', 120) &&
+      isOptStr(data, 'status_distribusi', 120) &&
+      isOptStr(data, 'posisi_bpkb', 80) &&
+      isOptStr(data, 'pic_nama', 120) &&
+      isOptStr(data, 'pic_jabatan', 120) &&
+      isOptStr(data, 'lokasi_stnk', 40) &&
+      isOptNum(data, 'km_terakhir') &&
+      isOptStr(data, 'tgl_periksa_terakhir', 32) &&
+      isOptStr(data, 'updated_at', 64);
+    }
+
+    function isValidInspection(data) {
+      return data.keys().hasAll(['inspect_id', 'vehicle_id', 'tgl_pemeriksaan', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'inspect_id', 'vehicle_id', 'tgl_pemeriksaan', 'petugas_email', 'petugas_nama',
+        'km_aktual', 'kondisi_fisik', 'stnk_tersedia', 'lokasi_stnk',
+        'kunci_utama_ada', 'kunci_cadangan_ada', 'jumlah_kunci', 'kondisi_kunci',
+        'lokasi_simpan_kunci', 'status_kunci_cadangan',
+        'kondisi_ban', 'kondisi_body', 'kondisi_mesin', 'kondisi_air_radiator',
+        'kebersihan_mobil', 'kondisi_kelistrikan_lampu', 'kondisi_rem_kaki', 'kelengkapan_darurat',
+        'catatan', 'foto_drive_url',
+        'created_at', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.inspect_id) &&
+      isValidId(data.vehicle_id) &&
+      isStr(data.tgl_pemeriksaan, 4, 32) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'petugas_email', 160) &&
+      isOptStr(data, 'petugas_nama', 120) &&
+      isOptNum(data, 'km_aktual') &&
+      isOptStr(data, 'kondisi_fisik', 64) &&
+      isOptStr(data, 'stnk_tersedia', 32) &&
+      isOptStr(data, 'lokasi_stnk', 64) &&
+      isOptStr(data, 'kunci_utama_ada', 32) &&
+      isOptStr(data, 'kunci_cadangan_ada', 32) &&
+      isOptNum(data, 'jumlah_kunci') &&
+      isOptStr(data, 'kondisi_kunci', 64) &&
+      isOptStr(data, 'lokasi_simpan_kunci', 160) &&
+      isOptStr(data, 'status_kunci_cadangan', 64) &&
+      isOptStr(data, 'kondisi_ban', 64) &&
+      isOptStr(data, 'kondisi_body', 64) &&
+      isOptStr(data, 'kondisi_mesin', 64) &&
+      isOptStr(data, 'kondisi_air_radiator', 64) &&
+      isOptStr(data, 'kebersihan_mobil', 64) &&
+      isOptStr(data, 'kondisi_kelistrikan_lampu', 64) &&
+      isOptStr(data, 'kondisi_rem_kaki', 64) &&
+      isOptStr(data, 'kelengkapan_darurat', 64) &&
+      isOptStr(data, 'catatan', 2000) &&
+      isOptStr(data, 'foto_drive_url', 1000) &&
+      isOptStr(data, 'created_at', 64);
+    }
+
+    function isValidKeyHistory(data) {
+      return data.keys().hasAll(['key_log_id', 'vehicle_id', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'key_log_id', 'vehicle_id', 'inspect_id', 'tgl_perubahan',
+        'status_sebelumnya', 'status_baru', 'jumlah_kunci', 'lokasi_penyimpanan',
+        'petugas', 'keterangan', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.key_log_id) &&
+      isValidId(data.vehicle_id) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'inspect_id', 64) &&
+      isOptStr(data, 'tgl_perubahan', 64) &&
+      isOptStr(data, 'status_sebelumnya', 64) &&
+      isOptStr(data, 'status_baru', 64) &&
+      isOptNum(data, 'jumlah_kunci') &&
+      isOptStr(data, 'lokasi_penyimpanan', 160) &&
+      isOptStr(data, 'petugas', 120) &&
+      isOptStr(data, 'keterangan', 2000);
+    }
+
+    function isValidKmLog(data) {
+      return data.keys().hasAll(['km_log_id', 'vehicle_id', 'km_nilai', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'km_log_id', 'vehicle_id', 'tgl_catat', 'km_nilai', 'sumber_modul',
+        'ref_transaksi_id', 'petugas', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.km_log_id) &&
+      isValidId(data.vehicle_id) &&
+      (data.km_nilai is int || data.km_nilai is float) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'tgl_catat', 32) &&
+      isOptStr(data, 'sumber_modul', 64) &&
+      isOptStr(data, 'ref_transaksi_id', 64) &&
+      isOptStr(data, 'petugas', 120);
+    }
+
+    function isValidLegality(data) {
+      return data.keys().hasAll(['legal_id', 'vehicle_id', 'jenis_dokumen', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'legal_id', 'vehicle_id', 'jenis_dokumen', 'nomor_dokumen', 'vendor_penerbit',
+        'tgl_terbit', 'tgl_jatuh_tempo', 'lokasi_fisik', 'status_dokumen',
+        'drive_file_url', 'catatan', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.legal_id) &&
+      isValidId(data.vehicle_id) &&
+      isStr(data.jenis_dokumen, 1, 64) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'nomor_dokumen', 120) &&
+      isOptStr(data, 'vendor_penerbit', 120) &&
+      isOptStr(data, 'tgl_terbit', 32) &&
+      isOptStr(data, 'tgl_jatuh_tempo', 32) &&
+      isOptStr(data, 'lokasi_fisik', 120) &&
+      isOptStr(data, 'status_dokumen', 64) &&
+      isOptStr(data, 'drive_file_url', 1000) &&
+      isOptStr(data, 'catatan', 2000);
+    }
+
+    function isValidVehicleTax(data) {
+      return data.keys().hasAll(['tax_id', 'vehicle_id', 'jenis_pajak', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'tax_id', 'vehicle_id', 'jenis_pajak', 'periode_tahun', 'bulan_dana',
+        'tgl_jatuh_tempo', 'nominal_estimasi', 'nominal_realisasi',
+        'status_permintaan_dana', 'tgl_bayar', 'bukti_drive_url',
+        'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.tax_id) &&
+      isValidId(data.vehicle_id) &&
+      isStr(data.jenis_pajak, 1, 64) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptNum(data, 'periode_tahun') &&
+      isOptStr(data, 'bulan_dana', 32) &&
+      isOptStr(data, 'tgl_jatuh_tempo', 32) &&
+      isOptNum(data, 'nominal_estimasi') &&
+      isOptNum(data, 'nominal_realisasi') &&
+      isOptStr(data, 'status_permintaan_dana', 64) &&
+      isOptStr(data, 'tgl_bayar', 32) &&
+      isOptStr(data, 'bukti_drive_url', 1000);
+    }
+
+    function isValidServiceRecord(data) {
+      return data.keys().hasAll(['service_id', 'vehicle_id', 'tgl_servis', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'service_id', 'vehicle_id', 'tgl_servis', 'kategori', 'bengkel',
+        'km_servis', 'km_berikutnya', 'tgl_servis_berikutnya', 'total_biaya',
+        'status_servis', 'case_id', 'catatan', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.service_id) &&
+      isValidId(data.vehicle_id) &&
+      isStr(data.tgl_servis, 1, 32) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'kategori', 64) &&
+      isOptStr(data, 'bengkel', 160) &&
+      isOptNum(data, 'km_servis') &&
+      isOptNum(data, 'km_berikutnya') &&
+      isOptStr(data, 'tgl_servis_berikutnya', 32) &&
+      isOptNum(data, 'total_biaya') &&
+      isOptStr(data, 'status_servis', 64) &&
+      isOptStr(data, 'case_id', 64) &&
+      isOptStr(data, 'catatan', 2000);
+    }
+
+    function isValidServiceDetail(data) {
+      return data.keys().hasAll(['detail_id', 'service_id', 'nama_item', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'detail_id', 'service_id', 'jenis_item', 'nama_item', 'qty',
+        'harga_satuan', 'subtotal', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.detail_id) &&
+      isValidId(data.service_id) &&
+      isStr(data.nama_item, 1, 200) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'jenis_item', 64) &&
+      isOptNum(data, 'qty') &&
+      isOptNum(data, 'harga_satuan') &&
+      isOptNum(data, 'subtotal');
+    }
+
+    function isValidVehicleCase(data) {
+      return data.keys().hasAll(['case_id', 'vehicle_id', 'tgl_kejadian', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'case_id', 'vehicle_id', 'tgl_kejadian', 'kategori_case', 'jalur_penanganan',
+        'pic_driver', 'kronologi', 'tingkat_keparahan', 'status_case',
+        'estimasi_biaya', 'service_id', 'foto_drive_url',
+        'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.case_id) &&
+      isValidId(data.vehicle_id) &&
+      isStr(data.tgl_kejadian, 1, 32) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'kategori_case', 64) &&
+      isOptStr(data, 'jalur_penanganan', 80) &&
+      isOptStr(data, 'pic_driver', 120) &&
+      isOptStr(data, 'kronologi', 2000) &&
+      isOptStr(data, 'tingkat_keparahan', 64) &&
+      isOptStr(data, 'status_case', 64) &&
+      isOptNum(data, 'estimasi_biaya') &&
+      isOptStr(data, 'service_id', 64) &&
+      isOptStr(data, 'foto_drive_url', 1000);
+    }
+
+    function isValidReplacementLoan(data) {
+      return data.keys().hasAll(['loan_id', 'unit_pengganti_info', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'loan_id', 'vehicle_id', 'case_id', 'unit_pengganti_info',
+        'lokasi_asal', 'lokasi_tujuan', 'peminjam_nama', 'tgl_pinjam',
+        'tgl_kembali_rencana', 'tgl_kembali_aktual', 'km_keluar', 'km_kembali',
+        'status_pinjam', 'catatan', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.loan_id) &&
+      isStr(data.unit_pengganti_info, 1, 200) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'vehicle_id', 64) &&
+      isOptStr(data, 'case_id', 64) &&
+      isOptStr(data, 'lokasi_asal', 120) &&
+      isOptStr(data, 'lokasi_tujuan', 120) &&
+      isOptStr(data, 'peminjam_nama', 120) &&
+      isOptStr(data, 'tgl_pinjam', 32) &&
+      isOptStr(data, 'tgl_kembali_rencana', 32) &&
+      isOptStr(data, 'tgl_kembali_aktual', 32) &&
+      isOptNum(data, 'km_keluar') &&
+      isOptNum(data, 'km_kembali') &&
+      isOptStr(data, 'status_pinjam', 64) &&
+      isOptStr(data, 'catatan', 2000);
+    }
+
+    function isValidDocumentArchive(data) {
+      return data.keys().hasAll(['doc_id', 'nama_file', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'doc_id', 'vehicle_id', 'ref_modul', 'ref_id', 'nama_file',
+        'drive_file_id', 'drive_url', 'mime_type', 'uploaded_by', 'uploaded_at',
+        'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.doc_id) &&
+      isStr(data.nama_file, 1, 200) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'vehicle_id', 64) &&
+      isOptStr(data, 'ref_modul', 64) &&
+      isOptStr(data, 'ref_id', 64) &&
+      isOptStr(data, 'drive_file_id', 128) &&
+      isOptStr(data, 'drive_url', 1000) &&
+      isOptStr(data, 'mime_type', 80) &&
+      isOptStr(data, 'uploaded_by', 160) &&
+      isOptStr(data, 'uploaded_at', 64);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['audit_id', 'aksi', 'modul', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'audit_id', 'timestamp', 'user_email', 'user_role', 'aksi', 'modul',
+        'target_id', 'ringkasan_perubahan', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.audit_id) &&
+      isStr(data.aksi, 1, 32) &&
+      isStr(data.modul, 1, 64) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'timestamp', 64) &&
+      isOptStr(data, 'user_email', 160) &&
+      isOptStr(data, 'user_role', 32) &&
+      isOptStr(data, 'target_id', 64) &&
+      isOptStr(data, 'ringkasan_perubahan', 2000);
+    }
+
+    function isValidPortalUser(data) {
+      return data.keys().hasAll(['user_id', 'username', 'role', 'is_active', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'user_id', 'username', 'email', 'nama_lengkap', 'role', 'unit_kerja',
+        'is_active', 'updated_at', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.user_id) &&
+      isStr(data.username, 2, 64) &&
+      isStr(data.role, 1, 32) &&
+      data.role in ['DEVELOPER', 'HRGA', 'MANAJEMEN', 'DRIVER'] &&
+      data.is_active is bool &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'email', 160) &&
+      isOptStr(data, 'nama_lengkap', 120) &&
+      isOptStr(data, 'unit_kerja', 120) &&
+      isOptStr(data, 'updated_at', 64);
+    }
+
+    function isValidReferenceItem(data) {
+      return data.keys().hasAll(['ref_id', 'kategori', 'nilai', 'is_active', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'ref_id', 'kategori', 'nilai', 'urutan', 'is_active',
+        'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.ref_id) &&
+      isStr(data.kategori, 1, 64) &&
+      isStr(data.nilai, 1, 120) &&
+      data.is_active is bool &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptNum(data, 'urutan');
+    }
+
+    function isValidSystemConfig(data) {
+      return data.keys().hasAll(['config_key', 'config_value', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'config_key', 'config_value', 'deskripsi', 'updated_by', 'updated_at',
+        'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.config_key) &&
+      isStr(data.config_value, 0, 150000) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'deskripsi', 1000) &&
+      isOptStr(data, 'updated_by', 120) &&
+      isOptStr(data, 'updated_at', 64);
+    }
+
+    function isValidPortalMeta(data) {
+      return data.keys().hasAll(['meta_id', 'vehiclesCount', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly(['meta_id', 'vehiclesCount', 'lastSyncedBy', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      isValidId(data.meta_id) &&
+      (data.vehiclesCount is int || data.vehiclesCount is float) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'lastSyncedBy', 160);
+    }
+
+    // 4. Collection Rules (Zero-Trust, Verified Identity, Action-Based Updates)
+    match /test/{docId} {
+      allow get: if isValidId(docId) && isVerifiedUser();
+      allow list, write: if false;
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /vehicles/{vehicleId} {
+      allow get: if isValidId(vehicleId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(vehicleId) &&
+        isValidVehicle(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(vehicleId) &&
+        isValidVehicle(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'kode_aset', 'nomor_polisi', 'nopol_lama', 'nama_pt',
+          'no_rangka', 'no_mesin', 'merk_tipe', 'jenis_kendaraan', 'tahun_pembuatan',
+          'vendor_karoseri', 'kapasitas', 'lokasi_penempatan', 'lokasi_fisik',
+          'status_distribusi', 'posisi_bpkb', 'pic_nama', 'pic_jabatan',
+          'status_operasional', 'status_kunci_cadangan', 'lokasi_stnk',
+          'km_terakhir', 'tgl_periksa_terakhir', 'is_archived', 'updated_at', 'updatedAt'
+        ]);
+      allow delete: if isValidId(vehicleId) && isAdmin();
+    }
+
+    match /inspections/{inspectId} {
+      allow get: if isValidId(inspectId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(inspectId) &&
+        isValidInspection(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        vehicleExistsAfter(incoming().vehicle_id) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(inspectId) &&
+        isValidInspection(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'tgl_pemeriksaan', 'petugas_email', 'petugas_nama',
+          'km_aktual', 'kondisi_fisik', 'stnk_tersedia', 'lokasi_stnk',
+          'kunci_utama_ada', 'kunci_cadangan_ada', 'jumlah_kunci', 'kondisi_kunci',
+          'lokasi_simpan_kunci', 'status_kunci_cadangan',
+          'kondisi_ban', 'kondisi_body', 'kondisi_mesin', 'kondisi_air_radiator',
+          'kebersihan_mobil', 'kondisi_kelistrikan_lampu', 'kondisi_rem_kaki', 'kelengkapan_darurat',
+          'catatan', 'foto_drive_url',
+          'created_at', 'updatedAt'
+        ]);
+      allow delete: if isValidId(inspectId) && isAdmin();
+    }
+
+    match /key_history/{keyLogId} {
+      allow get: if isValidId(keyLogId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(keyLogId) &&
+        isValidKeyHistory(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        vehicleExistsAfter(incoming().vehicle_id) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(keyLogId) &&
+        isValidKeyHistory(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'inspect_id', 'tgl_perubahan', 'status_sebelumnya', 'status_baru',
+          'jumlah_kunci', 'lokasi_penyimpanan', 'petugas', 'keterangan', 'updatedAt'
+        ]);
+      allow delete: if isValidId(keyLogId) && isAdmin();
+    }
+
+    match /km_logs/{kmLogId} {
+      allow get: if isValidId(kmLogId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(kmLogId) &&
+        isValidKmLog(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        vehicleExistsAfter(incoming().vehicle_id) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(kmLogId) &&
+        isValidKmLog(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'tgl_catat', 'km_nilai', 'sumber_modul', 'ref_transaksi_id', 'petugas', 'updatedAt'
+        ]);
+      allow delete: if isValidId(kmLogId) && isAdmin();
+    }
+
+    match /legalities/{legalId} {
+      allow get: if isValidId(legalId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(legalId) &&
+        isValidLegality(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        vehicleExistsAfter(incoming().vehicle_id) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(legalId) &&
+        isValidLegality(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'jenis_dokumen', 'nomor_dokumen', 'vendor_penerbit', 'tgl_terbit',
+          'tgl_jatuh_tempo', 'lokasi_fisik', 'status_dokumen', 'drive_file_url',
+          'catatan', 'updatedAt'
+        ]);
+      allow delete: if isValidId(legalId) && isAdmin();
+    }
+
+    match /taxes/{taxId} {
+      allow get: if isValidId(taxId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(taxId) &&
+        isValidVehicleTax(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        vehicleExistsAfter(incoming().vehicle_id) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(taxId) &&
+        isValidVehicleTax(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        (existing().status_permintaan_dana != 'Sudah Dibayar' || isAdmin()) &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'jenis_pajak', 'periode_tahun', 'bulan_dana', 'tgl_jatuh_tempo',
+          'nominal_estimasi', 'nominal_realisasi', 'status_permintaan_dana',
+          'tgl_bayar', 'bukti_drive_url', 'updatedAt'
+        ]);
+      allow delete: if isValidId(taxId) && isAdmin();
+    }
+
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(serviceId) &&
+        isValidServiceRecord(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        vehicleExistsAfter(incoming().vehicle_id) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(serviceId) &&
+        isValidServiceRecord(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        (existing().status_servis != 'Selesai' || isAdmin()) &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'tgl_servis', 'kategori', 'bengkel', 'km_servis', 'km_berikutnya',
+          'tgl_servis_berikutnya', 'total_biaya', 'status_servis', 'case_id',
+          'catatan', 'updatedAt'
+        ]);
+      allow delete: if isValidId(serviceId) && isAdmin();
+    }
+
+    match /service_details/{detailId} {
+      allow get: if isValidId(detailId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(detailId) &&
+        isValidServiceDetail(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        serviceExistsAfter(incoming().service_id) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(detailId) &&
+        isValidServiceDetail(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'jenis_item', 'nama_item', 'qty', 'harga_satuan', 'subtotal', 'updatedAt'
+        ]);
+      allow delete: if isValidId(detailId) && isAdmin();
+    }
+
+    match /cases/{caseId} {
+      allow get: if isValidId(caseId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(caseId) &&
+        isValidVehicleCase(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        vehicleExistsAfter(incoming().vehicle_id) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(caseId) &&
+        isValidVehicleCase(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        (existing().status_case != 'Selesai' || isAdmin()) &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'tgl_kejadian', 'kategori_case', 'jalur_penanganan', 'pic_driver',
+          'kronologi', 'tingkat_keparahan', 'status_case', 'estimasi_biaya',
+          'service_id', 'foto_drive_url', 'updatedAt'
+        ]);
+      allow delete: if isValidId(caseId) && isAdmin();
+    }
+
+    match /loans/{loanId} {
+      allow get: if isValidId(loanId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(loanId) &&
+        isValidReplacementLoan(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(loanId) &&
+        isValidReplacementLoan(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        (existing().status_pinjam != 'Dikembalikan' || isAdmin()) &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'vehicle_id', 'case_id', 'unit_pengganti_info', 'lokasi_asal',
+          'lokasi_tujuan', 'peminjam_nama', 'tgl_pinjam', 'tgl_kembali_rencana',
+          'tgl_kembali_aktual', 'km_keluar', 'km_kembali', 'status_pinjam',
+          'catatan', 'updatedAt'
+        ]);
+      allow delete: if isValidId(loanId) && isAdmin();
+    }
+
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(docId) &&
+        isValidDocumentArchive(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(docId) &&
+        isValidDocumentArchive(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'vehicle_id', 'ref_modul', 'ref_id', 'nama_file', 'drive_file_id',
+          'drive_url', 'mime_type', 'uploaded_by', 'uploaded_at', 'updatedAt'
+        ]);
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    match /audit_logs/{auditId} {
+      allow get: if isValidId(auditId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(auditId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(auditId) &&
+        isValidAuditLog(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'timestamp', 'user_email', 'user_role', 'aksi', 'modul',
+          'target_id', 'ringkasan_perubahan', 'updatedAt'
+        ]);
+      allow delete: if isValidId(auditId) && isAdmin();
+    }
+
+    // Strictly isolated PII collection (emails, names, roles) -> Admin only
+    match /portal_users/{userId} {
+      allow get: if isValidId(userId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidPortalUser(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidPortalUser(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'email', 'nama_lengkap', 'role', 'unit_kerja',
+          'is_active', 'updated_at', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /references/{refId} {
+      allow get: if isValidId(refId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(refId) &&
+        isValidReferenceItem(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(refId) &&
+        isValidReferenceItem(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'kategori', 'nilai', 'urutan', 'is_active', 'updatedAt'
+        ]);
+      allow delete: if isValidId(refId) && isAdmin();
+    }
+
+    match /configs/{configKey} {
+      allow get: if isValidId(configKey) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(configKey) &&
+        isValidSystemConfig(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(configKey) &&
+        isValidSystemConfig(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'config_value', 'deskripsi', 'updated_by', 'updated_at', 'updatedAt'
+        ]);
+      allow delete: if isValidId(configKey) && isAdmin();
+    }
+
+    match /portal_meta/{metaId} {
+      allow get: if isValidId(metaId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(metaId) &&
+        isValidPortalMeta(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(metaId) &&
+        isValidPortalMeta(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'vehiclesCount', 'lastSyncedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(metaId) && isAdmin();
+    }
+  }
+}
