@@ -64,6 +64,10 @@ service cloud.firestore {
       return isValidId(serviceId) && existsAfter(/databases/$(database)/documents/services/$(serviceId));
     }
 
+    function hrCaseExistsAfter(hrCaseId) {
+      return isValidId(hrCaseId) && existsAfter(/databases/$(database)/documents/hr_cases/$(hrCaseId));
+    }
+
     // 3. Entity Validation Blueprints (No existing() or diff() inside helpers)
     function isValidVehicle(data) {
       return data.keys().hasAll([
@@ -380,7 +384,7 @@ service cloud.firestore {
       return data.keys().hasAll(['user_id', 'username', 'role', 'is_active', 'ownerUid', 'createdAt', 'updatedAt']) &&
       data.keys().hasOnly([
         'user_id', 'username', 'email', 'nama_lengkap', 'role', 'unit_kerja',
-        'is_active', 'updated_at', 'ownerUid', 'createdAt', 'updatedAt'
+        'is_active', 'updated_at', 'password_hash', 'ownerUid', 'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.user_id) &&
       isStr(data.username, 2, 64) &&
@@ -393,7 +397,8 @@ service cloud.firestore {
       isOptStr(data, 'email', 160) &&
       isOptStr(data, 'nama_lengkap', 120) &&
       isOptStr(data, 'unit_kerja', 120) &&
-      isOptStr(data, 'updated_at', 64);
+      isOptStr(data, 'updated_at', 64) &&
+      isOptStr(data, 'password_hash', 200);
     }
 
     function isValidReferenceItem(data) {
@@ -437,6 +442,55 @@ service cloud.firestore {
       data.createdAt is timestamp &&
       data.updatedAt is timestamp &&
       isOptStr(data, 'lastSyncedBy', 160);
+    }
+
+    function isValidGeneralCase(data) {
+      return data.keys().hasAll(['hr_case_id', 'tgl_lapor', 'judul_case', 'bidang', 'status_case', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'hr_case_id', 'tgl_lapor', 'judul_case', 'bidang', 'pic_pelapor',
+        'pihak_terkait', 'deskripsi', 'prioritas', 'status_case', 'progres_terkini',
+        'target_selesai', 'created_by', 'created_at', 'updated_at',
+        'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.hr_case_id) &&
+      isStr(data.tgl_lapor, 4, 32) &&
+      isStr(data.judul_case, 2, 200) &&
+      isStr(data.bidang, 2, 80) &&
+      isStr(data.status_case, 2, 64) &&
+      data.status_case in ['Baru Dicatat', 'Sedang Diproses', 'Menunggu Arahan Atasan', 'Tindak Lanjut', 'Selesai', 'Ditutup'] &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'pic_pelapor', 120) &&
+      isOptStr(data, 'pihak_terkait', 160) &&
+      isOptStr(data, 'deskripsi', 3000) &&
+      isOptStr(data, 'prioritas', 32) &&
+      isOptStr(data, 'progres_terkini', 1000) &&
+      isOptStr(data, 'target_selesai', 32) &&
+      isOptStr(data, 'created_by', 120) &&
+      isOptStr(data, 'created_at', 64) &&
+      isOptStr(data, 'updated_at', 64);
+    }
+
+    function isValidGeneralCaseDiscussion(data) {
+      return data.keys().hasAll(['disc_id', 'hr_case_id', 'tgl_diskusi', 'didiskusikan_dengan', 'hasil_diskusi', 'ownerUid', 'createdAt', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'disc_id', 'hr_case_id', 'tgl_diskusi', 'didiskusikan_dengan',
+        'hasil_diskusi', 'status_saat_itu', 'tindak_lanjut', 'dicatat_oleh',
+        'created_at', 'ownerUid', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.disc_id) &&
+      isValidId(data.hr_case_id) &&
+      isStr(data.tgl_diskusi, 4, 32) &&
+      isStr(data.didiskusikan_dengan, 1, 160) &&
+      isStr(data.hasil_diskusi, 1, 3000) &&
+      isValidId(data.ownerUid) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      isOptStr(data, 'status_saat_itu', 80) &&
+      isOptStr(data, 'tindak_lanjut', 1000) &&
+      isOptStr(data, 'dicatat_oleh', 120) &&
+      isOptStr(data, 'created_at', 64);
     }
 
     // 4. Collection Rules (Zero-Trust, Verified Identity, Action-Based Updates)
@@ -745,7 +799,7 @@ service cloud.firestore {
         isAdmin() &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'username', 'email', 'nama_lengkap', 'role', 'unit_kerja',
-          'is_active', 'updated_at', 'updatedAt'
+          'is_active', 'updated_at', 'password_hash', 'updatedAt'
         ]);
       allow delete: if isValidId(userId) && isAdmin();
     }
@@ -808,6 +862,51 @@ service cloud.firestore {
           'vehiclesCount', 'lastSyncedBy', 'updatedAt'
         ]);
       allow delete: if isValidId(metaId) && isAdmin();
+    }
+
+    match /hr_cases/{hrCaseId} {
+      allow get: if isValidId(hrCaseId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(hrCaseId) &&
+        isValidGeneralCase(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(hrCaseId) &&
+        isValidGeneralCase(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        ((existing().status_case != 'Selesai' && existing().status_case != 'Ditutup') || isAdmin()) &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'tgl_lapor', 'judul_case', 'bidang', 'pic_pelapor',
+          'pihak_terkait', 'deskripsi', 'prioritas', 'status_case',
+          'progres_terkini', 'target_selesai', 'updated_at', 'updatedAt'
+        ]);
+      allow delete: if isValidId(hrCaseId) && isAdmin();
+    }
+
+    match /hr_case_discussions/{discId} {
+      allow get: if isValidId(discId) && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(discId) &&
+        isValidGeneralCaseDiscussion(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate(incoming()) &&
+        hrCaseExistsAfter(incoming().hr_case_id) &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(discId) &&
+        isValidGeneralCaseDiscussion(incoming()) &&
+        hasValidTimestampsOnUpdate() &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'tgl_diskusi', 'didiskusikan_dengan', 'hasil_diskusi',
+          'status_saat_itu', 'tindak_lanjut', 'updatedAt'
+        ]);
+      allow delete: if isValidId(discId) && isAdmin();
     }
   }
 }

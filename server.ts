@@ -13,6 +13,11 @@ import type {
   ActualInspection,
   AuditFinding,
   DashboardSummary,
+  GeneralCaseDiscussion,
+  GeneralCaseDomain,
+  GeneralCasePriority,
+  GeneralCaseRecord,
+  GeneralCaseStatus,
   LegacyAuditReport,
   LegalityRecord,
   MigrationReport,
@@ -42,6 +47,133 @@ const GAS_BRIDGE_SECRET = String(process.env.GAS_BRIDGE_SECRET || '').trim();
 let hasBeenHydrated = false;
 let gasSyncInFlight = false;
 let gasSyncQueued = false;
+
+const AUTHORIZED_CLOUD_ADMIN_EMAIL = 'idris.admkantor@gmail.com';
+const SCRYPT_HASH_REGEX = /^[a-f0-9]{32}:[a-f0-9]{128}$/;
+
+function loadFirebaseClientConfig(): { projectId: string; databaseId: string; authDomain: string } {
+  try {
+    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      return {
+        projectId: String(parsed?.projectId || process.env.FIREBASE_PROJECT_ID || '').trim(),
+        databaseId: String(parsed?.firestoreDatabaseId || process.env.FIREBASE_DATABASE_ID || '').trim(),
+        authDomain: String(parsed?.authDomain || '').trim(),
+      };
+    }
+  } catch {
+    // ignore read error
+  }
+  return {
+    projectId: String(process.env.FIREBASE_PROJECT_ID || '').trim(),
+    databaseId: String(process.env.FIREBASE_DATABASE_ID || '').trim(),
+    authDomain: '',
+  };
+}
+
+const FIREBASE_CONFIG_META = loadFirebaseClientConfig();
+const FIREBASE_PROJECT_ID = FIREBASE_CONFIG_META.projectId;
+const FIREBASE_DATABASE_ID = FIREBASE_CONFIG_META.databaseId;
+const FIREBASE_AUTH_DOMAIN = FIREBASE_CONFIG_META.authDomain;
+let cachedGoogleCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
+
+async function fetchGoogleSecureTokenCerts(): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (cachedGoogleCerts && cachedGoogleCerts.expiresAt > now) {
+    return cachedGoogleCerts.certs;
+  }
+  const res = await fetch(
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+  );
+  if (!res.ok) {
+    throw new Error('Gagal mengambil sertifikat verifikasi Google Firebase.');
+  }
+  const certs = (await res.json()) as Record<string, string>;
+  const cacheControl = String(res.headers.get('cache-control') || '');
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const maxAgeSec = maxAgeMatch ? Math.min(Math.max(Number(maxAgeMatch[1]), 60), 21600) : 3600;
+  cachedGoogleCerts = { certs, expiresAt: now + maxAgeSec * 1000 };
+  return certs;
+}
+
+async function verifyFirebaseGoogleIdToken(
+  idToken: string
+): Promise<{ uid: string; email: string; name: string; emailVerified: boolean }> {
+  const parts = idToken.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Format token Google tidak valid.');
+  }
+  const [headerB64, payloadB64, signatureB64] = parts;
+  let header: { alg?: string; kid?: string };
+  let payload: Record<string, any>;
+  try {
+    header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  } catch {
+    throw new Error('Token Google tidak dapat dibaca.');
+  }
+
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Algoritma tanda tangan token Google tidak valid.');
+  }
+  if (!FIREBASE_PROJECT_ID) {
+    throw new Error('Konfigurasi projectId Firebase belum tersedia di server.');
+  }
+
+  const certs = await fetchGoogleSecureTokenCerts();
+  const certPem = certs[header.kid];
+  if (!certPem) {
+    cachedGoogleCerts = null;
+    const freshCerts = await fetchGoogleSecureTokenCerts();
+    if (!freshCerts[header.kid]) {
+      throw new Error('Sertifikat kunci publik token Google tidak ditemukan.');
+    }
+    return verifyWithCert(freshCerts[header.kid], headerB64, payloadB64, signatureB64, payload);
+  }
+
+  return verifyWithCert(certPem, headerB64, payloadB64, signatureB64, payload);
+}
+
+function verifyWithCert(
+  certPem: string,
+  headerB64: string,
+  payloadB64: string,
+  signatureB64: string,
+  payload: Record<string, any>
+): { uid: string; email: string; name: string; emailVerified: boolean } {
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+  const signatureBuf = Buffer.from(signatureB64, 'base64url');
+  if (!verifier.verify(certPem, signatureBuf)) {
+    throw new Error('Tanda tangan token Google tidak sah.');
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expectedIssuer = `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`;
+  if (payload.aud !== FIREBASE_PROJECT_ID || payload.iss !== expectedIssuer) {
+    throw new Error('Identitas proyek token Google tidak sesuai.');
+  }
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+    throw new Error('Token Google sudah kedaluwarsa. Silakan masuk ulang.');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) {
+    throw new Error('Waktu penerbitan token Google tidak valid.');
+  }
+  const sub = String(payload.sub || '').trim();
+  const email = String(payload.email || '').trim().toLowerCase();
+  const emailVerified = payload.email_verified === true;
+  if (!sub || !email || !emailVerified) {
+    throw new Error('Akun Google harus memiliki email terverifikasi.');
+  }
+  return {
+    uid: sub,
+    email,
+    name: sanitize(payload.name) || email.split('@')[0] || 'Developer',
+    emailVerified,
+  };
+}
 
 interface AuthStore {
   credentials: Record<string, string>; // user_id -> salt:scryptHex
@@ -93,6 +225,87 @@ function isValidLogoUrl(raw: string): boolean {
   if (/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(raw)) return true;
   if (/^https:\/\/[^\s<>]+$/.test(raw)) return true;
   return false;
+}
+
+const VALID_HOSTNAME_HEADER_REGEX = /^[a-z0-9.-]+(:\d{1,5})?$/i;
+
+function normalizeHttpOrigin(rawUrl: string): string {
+  const cleaned = String(rawUrl || '').trim();
+  if (!cleaned || cleaned === 'MY_APP_URL') return '';
+  try {
+    const parsed = new URL(cleaned);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.origin;
+  } catch {
+    return '';
+  }
+}
+
+function getValidatedRequestOrigin(req: express.Request): string {
+  const rawForwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  const rawHost = rawForwardedHost || String(req.get('host') || '').trim();
+  if (!rawHost || !VALID_HOSTNAME_HEADER_REGEX.test(rawHost)) {
+    return '';
+  }
+  const rawProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const proto = rawProto === 'https' || rawProto === 'http' ? rawProto : req.protocol === 'https' ? 'https' : 'http';
+  return `${proto}://${rawHost}`;
+}
+
+function resolvePublicAppUrl(req?: express.Request): string {
+  const explicitPublic = normalizeHttpOrigin(process.env.PUBLIC_APP_URL || '');
+  if (explicitPublic) return explicitPublic;
+
+  const explicitApp = normalizeHttpOrigin(process.env.APP_URL || '');
+  if (explicitApp) return explicitApp;
+
+  if (req) {
+    const fromHeader = getValidatedRequestOrigin(req);
+    if (fromHeader) return fromHeader;
+  }
+
+  return `http://localhost:${PORT}`;
+}
+
+function parseAllowedCorsOrigins(): Set<string> {
+  const origins = new Set<string>();
+  const candidates = [
+    process.env.PUBLIC_APP_URL || '',
+    process.env.APP_URL || '',
+    ...String(process.env.CORS_ORIGINS || '').split(','),
+  ];
+  for (const item of candidates) {
+    const normalized = normalizeHttpOrigin(item);
+    if (normalized) origins.add(normalized);
+  }
+  return origins;
+}
+
+const ALLOWED_CORS_ORIGINS = parseAllowedCorsOrigins();
+
+function makePwaShortName(brandName: string): string {
+  const clean = sanitize(brandName);
+  if (!clean || clean.toLowerCase() === 'fleet & hrga 2026') {
+    return 'Fleet HRGA';
+  }
+  if (clean.length <= 12) return clean;
+  return clean.slice(0, 12).trim();
+}
+
+async function checkFirestoreReachability(): Promise<{ reachable: boolean; latencyMs: number | null }> {
+  if (!FIREBASE_PROJECT_ID || !FIREBASE_DATABASE_ID) {
+    return { reachable: false, latencyMs: null };
+  }
+  const started = Date.now();
+  try {
+    const res = await fetch('https://firestore.googleapis.com/', {
+      method: 'HEAD',
+      signal: AbortSignal.timeout(2000),
+    });
+    return { reachable: res.status > 0, latencyMs: Date.now() - started };
+  } catch {
+    return { reachable: false, latencyMs: null };
+  }
 }
 
 function hashPassword(plain: string): string {
@@ -191,6 +404,8 @@ function loadPortalDb(): PortalDatabaseState {
         : seed.users,
       references: normalizePlacementReferences(loadedRefs),
       configs: Array.isArray(parsed.configs) && parsed.configs.length > 0 ? parsed.configs : seed.configs,
+      hrCases: Array.isArray(parsed.hrCases) ? parsed.hrCases : seed.hrCases,
+      hrCaseDiscussions: Array.isArray(parsed.hrCaseDiscussions) ? parsed.hrCaseDiscussions : seed.hrCaseDiscussions,
     };
     for (const defaultKey of ['HRGA_WHATSAPP_NUMBER', 'APP_BRAND_NAME', 'APP_LOGO_DATA_URL']) {
       if (!hydrated.configs.some((c) => c.config_key === defaultKey)) {
@@ -290,6 +505,16 @@ function applyHydratedSnapshot(payload: Partial<PortalDatabaseState>, preserveMi
   if (Array.isArray(payload.loans)) db.loans = payload.loans;
   if (Array.isArray(payload.documents)) db.documents = payload.documents;
   if (Array.isArray(payload.auditLogs)) db.auditLogs = payload.auditLogs;
+  if (Array.isArray(payload.hrCases)) {
+    db.hrCases = payload.hrCases;
+  } else if (!preserveMissingArrays) {
+    db.hrCases = [];
+  }
+  if (Array.isArray(payload.hrCaseDiscussions)) {
+    db.hrCaseDiscussions = payload.hrCaseDiscussions;
+  } else if (!preserveMissingArrays) {
+    db.hrCaseDiscussions = [];
+  }
   if (Array.isArray(payload.references) && (payload.references.length > 0 || !preserveMissingArrays)) {
     db.references = normalizePlacementReferences(payload.references);
   }
@@ -297,20 +522,38 @@ function applyHydratedSnapshot(payload: Partial<PortalDatabaseState>, preserveMi
     db.configs = payload.configs;
   }
   if (Array.isArray(payload.users) && payload.users.length > 0) {
+    let restoredAnyHash = false;
+    let restoredDevClaim = false;
     db.users = payload.users
       .filter((u: any) => sanitize(u.user_id) && sanitize(u.role))
-      .map((u: any) => ({
-        user_id: sanitize(u.user_id),
-        username: sanitize(u.username || String(u.email || '').split('@')[0] || u.user_id).toLowerCase(),
-        email: sanitize(u.email).toLowerCase(),
-        nama_lengkap: sanitize(u.nama_lengkap),
-        role: VALID_ROLES.includes(String(u.role).toUpperCase() as UserRole)
+      .map((u: any) => {
+        const userId = sanitize(u.user_id);
+        const role = VALID_ROLES.includes(String(u.role).toUpperCase() as UserRole)
           ? (String(u.role).toUpperCase() as UserRole)
-          : 'MANAJEMEN',
-        unit_kerja: sanitize(u.unit_kerja) || 'Umum',
-        is_active: String(u.is_active) !== 'false',
-        updated_at: sanitize(u.updated_at) || new Date().toISOString(),
-      }));
+          : 'MANAJEMEN';
+        const rawHash = typeof u.password_hash === 'string' ? u.password_hash.trim() : '';
+        if (SCRYPT_HASH_REGEX.test(rawHash)) {
+          authStore.credentials[userId] = rawHash;
+          restoredAnyHash = true;
+          if (role === 'DEVELOPER') restoredDevClaim = true;
+        }
+        return {
+          user_id: userId,
+          username: sanitize(u.username || String(u.email || '').split('@')[0] || userId).toLowerCase(),
+          email: sanitize(u.email).toLowerCase(),
+          nama_lengkap: sanitize(u.nama_lengkap),
+          role,
+          unit_kerja: sanitize(u.unit_kerja) || 'Umum',
+          is_active: String(u.is_active) !== 'false',
+          updated_at: sanitize(u.updated_at) || new Date().toISOString(),
+        };
+      });
+    if (restoredDevClaim) {
+      authStore.developerClaimed = true;
+    }
+    if (restoredAnyHash || restoredDevClaim) {
+      saveAuthStore();
+    }
   }
   hasBeenHydrated = true;
 }
@@ -879,11 +1122,103 @@ function analyzeLegacySystem(codeGs: string, indexHtml: string, sheetHeadersText
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '10mb' }));
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'Fleet & HRGA Management Portal 2026', timestamp: new Date().toISOString() });
+  app.use('/api', (req, res, next) => {
+    const originHeader = String(req.headers.origin || '').trim();
+    if (originHeader) {
+      const normalizedOrigin = normalizeHttpOrigin(originHeader);
+      const selfOrigin = getValidatedRequestOrigin(req);
+      const isAllowed =
+        Boolean(normalizedOrigin) &&
+        (normalizedOrigin === selfOrigin ||
+          ALLOWED_CORS_ORIGINS.has(normalizedOrigin) ||
+          /^https?:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/i.test(normalizedOrigin));
+      if (isAllowed) {
+        res.setHeader('Access-Control-Allow-Origin', normalizedOrigin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      }
+      if (req.method === 'OPTIONS') {
+        res.status(isAllowed ? 204 : 403).end();
+        return;
+      }
+    }
+    next();
   });
+
+  app.get('/api/health', async (req, res) => {
+    const syncSnapshot = getSyncStatusSnapshot();
+    const firestoreNet = await checkFirestoreReachability();
+    res.json({
+      ok: true,
+      service: 'Fleet & HRGA Management Portal 2026',
+      timestamp: new Date().toISOString(),
+      uptimeSec: Math.round(process.uptime()),
+      dataVersion: syncSnapshot.dataVersion,
+      isFreshServerBoot: syncSnapshot.isFreshServerBoot,
+      publicAppUrl: resolvePublicAppUrl(req),
+      persistence: {
+        localDiskLoaded: SERVER_LOADED_FROM_DISK,
+        hasBeenHydrated,
+        gasWebhookConfigured: syncSnapshot.gasWebhookConfigured,
+        envAuthSecretSet: Boolean(String(process.env.PORTAL_AUTH_SECRET || '').trim()),
+        envDeveloperPasscodeSet: Boolean(String(process.env.DEVELOPER_PASSCODE || '').trim()),
+      },
+      firestore: {
+        configured: Boolean(FIREBASE_PROJECT_ID && FIREBASE_DATABASE_ID),
+        projectId: FIREBASE_PROJECT_ID,
+        databaseId: FIREBASE_DATABASE_ID,
+        authDomain: FIREBASE_AUTH_DOMAIN,
+        reachable: firestoreNet.reachable,
+        latencyMs: firestoreNet.latencyMs,
+        syncMode: 'client_firebase_id_token_and_optional_gas_boot',
+        lastCloudSyncedVersion: syncSnapshot.lastCloudSyncedVersion,
+        lastCloudSyncedAt: syncSnapshot.lastCloudSyncedAt,
+        pendingCloudChangesCount: syncSnapshot.pendingCloudChangesCount,
+      },
+    });
+  });
+
+  const serveManifest = (_req: express.Request, res: express.Response) => {
+    const appBrandName =
+      sanitize(db.configs.find((c) => c.config_key === 'APP_BRAND_NAME')?.config_value) ||
+      'Fleet & HRGA Management Portal 2026';
+    const rawLogo = String(db.configs.find((c) => c.config_key === 'APP_LOGO_DATA_URL')?.config_value || '').trim();
+    const customPngMatch = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.test(rawLogo);
+
+    const icons: Array<{ src: string; sizes: string; type: string; purpose: string }> = [
+      { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ];
+    if (customPngMatch) {
+      icons.unshift({ src: '/api/branding/favicon', sizes: 'any', type: 'image/png', purpose: 'any' });
+    }
+
+    res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    res.json({
+      id: '/',
+      name: appBrandName,
+      short_name: makePwaShortName(appBrandName),
+      description:
+        'Portal operasional manajemen armada kendaraan, pemeriksaan kunci & STNK lapangan, operasional perawatan, legalitas pajak, dan case umum HRGA.',
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      orientation: 'any',
+      lang: 'id',
+      theme_color: '#1d4ed8',
+      background_color: '#f8fafc',
+      icons,
+    });
+  };
+
+  app.get('/manifest.webmanifest', serveManifest);
+  app.get('/manifest.json', serveManifest);
 
   const serveFavicon = (_req: express.Request, res: express.Response) => {
     const rawLogo = String(db.configs.find((c) => c.config_key === 'APP_LOGO_DATA_URL')?.config_value || '').trim();
@@ -917,7 +1252,7 @@ async function startServer() {
   app.get('/api/branding/favicon', serveFavicon);
   app.get('/favicon.ico', serveFavicon);
 
-  app.get('/api/auth/status', (_req, res) => {
+  app.get('/api/auth/status', (req, res) => {
     const waDigits = normalizeWhatsappDigits(
       db.configs.find((c) => c.config_key === 'HRGA_WHATSAPP_NUMBER')?.config_value || ''
     );
@@ -925,6 +1260,8 @@ async function startServer() {
       sanitize(db.configs.find((c) => c.config_key === 'APP_BRAND_NAME')?.config_value) || 'Fleet & HRGA 2026';
     const rawLogo = String(db.configs.find((c) => c.config_key === 'APP_LOGO_DATA_URL')?.config_value || '').trim();
     const appLogoUrl = isValidLogoUrl(rawLogo) ? rawLogo : '';
+    const publicAppUrl = resolvePublicAppUrl(req);
+    const syncSnapshot = getSyncStatusSnapshot();
     res.json({
       needsDeveloperSetup: needsDeveloperSetup(),
       developerPasscodeEnvSet: Boolean(String(process.env.DEVELOPER_PASSCODE || '').trim()),
@@ -932,6 +1269,8 @@ async function startServer() {
       userCount: db.users.filter((u) => u.is_active).length,
       appBrandName,
       appLogoUrl,
+      publicAppUrl,
+      isFreshServerBoot: syncSnapshot.isFreshServerBoot,
     });
   });
 
@@ -1062,6 +1401,76 @@ async function startServer() {
     });
   });
 
+  app.post('/api/auth/google-developer-login', async (req, res) => {
+    const idToken = String(req.body?.idToken || '').trim();
+    if (!idToken) {
+      res.status(400).json({ error: 'Token Google tidak disertakan.' });
+      return;
+    }
+
+    try {
+      const verified = await verifyFirebaseGoogleIdToken(idToken);
+      if (verified.email !== AUTHORIZED_CLOUD_ADMIN_EMAIL) {
+        res.status(403).json({
+          error: `Akun Google ${verified.email} bukan admin Developer resmi (${AUTHORIZED_CLOUD_ADMIN_EMAIL}).`,
+        });
+        return;
+      }
+
+      let devUser = db.users.find((u) => u.role === 'DEVELOPER');
+      const nowIso = new Date().toISOString();
+      const wasSetupNeeded = needsDeveloperSetup();
+      if (!devUser) {
+        devUser = {
+          user_id: 'USR-001',
+          username: 'developer',
+          email: verified.email,
+          nama_lengkap: verified.name || 'Developer System Fleet',
+          role: 'DEVELOPER',
+          unit_kerja: 'IT & System Admin',
+          is_active: true,
+          updated_at: nowIso,
+        };
+        db.users.unshift(devUser);
+      } else {
+        devUser.is_active = true;
+        if (!devUser.email || devUser.email === 'developer@perusahaan.co.id') {
+          devUser.email = verified.email;
+        }
+        devUser.updated_at = nowIso;
+      }
+
+      authStore.developerClaimed = true;
+      saveAuthStore();
+      if (wasSetupNeeded) {
+        appendAudit(
+          { email: verified.email, role: 'DEVELOPER' },
+          'CREATE',
+          'DB_User_Role',
+          devUser.user_id,
+          `Aktivasi & masuk cepat Developer via Google (${verified.email})`
+        );
+      }
+      savePortalDb();
+
+      const token = signSessionToken(devUser);
+      recordLoginHistory(devUser);
+      res.json({
+        token,
+        user: {
+          user_id: devUser.user_id,
+          username: devUser.username,
+          email: devUser.email,
+          nama_lengkap: devUser.nama_lengkap,
+          role: devUser.role,
+          unit_kerja: devUser.unit_kerja,
+        },
+      });
+    } catch (err: any) {
+      res.status(401).json({ error: err?.message || 'Verifikasi Google Developer gagal.' });
+    }
+  });
+
   app.post('/api/auth/logout', (req, res) => {
     const token = extractBearerToken(req);
     if (token) revokedTokens.add(token);
@@ -1136,6 +1545,12 @@ async function startServer() {
     syncState.lastCloudSyncedBy = ctx.username || ctx.email;
     saveSyncState();
     res.json(getSyncStatusSnapshot());
+  });
+
+  app.get('/api/portal/cloud-credentials', (req, res) => {
+    const ctx = requireRole(req, res, ['DEVELOPER']);
+    if (!ctx) return;
+    res.json({ credentials: authStore.credentials });
   });
 
   app.get('/api/portal/export-snapshot', (req, res) => {
@@ -1998,6 +2413,219 @@ async function startServer() {
     res.json(item);
   });
 
+  app.get('/api/hr-cases', (req, res) => {
+    const ctx = requireRole(req, res, ['DEVELOPER', 'HRGA', 'MANAJEMEN']);
+    if (!ctx) return;
+    res.json({
+      hrCases: db.hrCases,
+      hrCaseDiscussions: db.hrCaseDiscussions,
+    });
+  });
+
+  app.post('/api/hr-cases', (req, res) => {
+    const ctx = requireRole(req, res, ['DEVELOPER', 'HRGA']);
+    if (!ctx) return;
+
+    const judulCase = sanitize(req.body.judul_case);
+    if (judulCase.length < 3) {
+      res.status(400).json({ error: 'Judul case minimal 3 karakter.' });
+      return;
+    }
+
+    const validDomains: GeneralCaseDomain[] = [
+      'HRD & Kepegawaian',
+      'GA & Fasilitas',
+      'Operasional & Dapur',
+      'Armada & Distribusi',
+      'Finance & Legal',
+      'IT & Sistem',
+      'Lainnya / Umum',
+    ];
+    const reqDomain = sanitize(req.body.bidang) as GeneralCaseDomain;
+    const bidang: GeneralCaseDomain = validDomains.includes(reqDomain) ? reqDomain : 'Lainnya / Umum';
+
+    const validPriorities: GeneralCasePriority[] = ['Rendah', 'Sedang', 'Tinggi', 'Mendesak'];
+    const reqPrio = sanitize(req.body.prioritas) as GeneralCasePriority;
+    const prioritas: GeneralCasePriority = validPriorities.includes(reqPrio) ? reqPrio : 'Sedang';
+
+    const validStatuses: GeneralCaseStatus[] = [
+      'Baru Dicatat',
+      'Sedang Diproses',
+      'Menunggu Arahan Atasan',
+      'Tindak Lanjut',
+      'Selesai',
+      'Ditutup',
+    ];
+    const reqStatus = sanitize(req.body.status_case) as GeneralCaseStatus;
+    const statusCase: GeneralCaseStatus = validStatuses.includes(reqStatus) ? reqStatus : 'Baru Dicatat';
+
+    const maxSeq = db.hrCases.reduce((max, item) => {
+      const m = String(item.hr_case_id || '').match(/GC-2026-(\d+)/i);
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 0);
+    const hrCaseId = `GC-2026-${String(Math.max(maxSeq, db.hrCases.length) + 1).padStart(3, '0')}`;
+    const nowIso = new Date().toISOString();
+
+    const newCase: GeneralCaseRecord = {
+      hr_case_id: hrCaseId,
+      tgl_lapor: sanitize(req.body.tgl_lapor) || nowIso.slice(0, 10),
+      judul_case: judulCase.slice(0, 200),
+      bidang,
+      pic_pelapor: sanitize(req.body.pic_pelapor).slice(0, 120) || ctx.name,
+      pihak_terkait: sanitize(req.body.pihak_terkait).slice(0, 160),
+      deskripsi: sanitize(req.body.deskripsi).slice(0, 3000),
+      prioritas,
+      status_case: statusCase,
+      progres_terkini: sanitize(req.body.progres_terkini).slice(0, 1000) || 'Baru dicatat, menunggu peninjauan awal',
+      target_selesai: sanitize(req.body.target_selesai).slice(0, 32),
+      created_by: ctx.name || ctx.username,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    db.hrCases.unshift(newCase);
+    appendAudit(ctx, 'CREATE', 'DB_Case_Umum', hrCaseId, `Catat case umum (${bidang}): ${newCase.judul_case}`);
+    savePortalDb();
+    res.status(201).json(newCase);
+  });
+
+  app.patch('/api/hr-cases/:id', (req, res) => {
+    const ctx = requireRole(req, res, ['DEVELOPER', 'HRGA']);
+    if (!ctx) return;
+
+    const item = db.hrCases.find((c) => c.hr_case_id === req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Data case umum tidak ditemukan.' });
+      return;
+    }
+
+    const validDomains: GeneralCaseDomain[] = [
+      'HRD & Kepegawaian',
+      'GA & Fasilitas',
+      'Operasional & Dapur',
+      'Armada & Distribusi',
+      'Finance & Legal',
+      'IT & Sistem',
+      'Lainnya / Umum',
+    ];
+    const validPriorities: GeneralCasePriority[] = ['Rendah', 'Sedang', 'Tinggi', 'Mendesak'];
+    const validStatuses: GeneralCaseStatus[] = [
+      'Baru Dicatat',
+      'Sedang Diproses',
+      'Menunggu Arahan Atasan',
+      'Tindak Lanjut',
+      'Selesai',
+      'Ditutup',
+    ];
+
+    const changes: string[] = [];
+    if (req.body.judul_case !== undefined) {
+      const nextTitle = sanitize(req.body.judul_case).slice(0, 200);
+      if (nextTitle.length >= 3) {
+        item.judul_case = nextTitle;
+        changes.push('Judul diperbarui');
+      }
+    }
+    if (req.body.bidang !== undefined) {
+      const nextDomain = sanitize(req.body.bidang) as GeneralCaseDomain;
+      if (validDomains.includes(nextDomain)) item.bidang = nextDomain;
+    }
+    if (req.body.prioritas !== undefined) {
+      const nextPrio = sanitize(req.body.prioritas) as GeneralCasePriority;
+      if (validPriorities.includes(nextPrio)) item.prioritas = nextPrio;
+    }
+    if (req.body.status_case !== undefined) {
+      const nextStatus = sanitize(req.body.status_case) as GeneralCaseStatus;
+      if (!validStatuses.includes(nextStatus)) {
+        res.status(400).json({ error: 'Status case umum tidak valid.' });
+        return;
+      }
+      item.status_case = nextStatus;
+      changes.push(`Status -> ${nextStatus}`);
+    }
+    if (req.body.progres_terkini !== undefined) {
+      item.progres_terkini = sanitize(req.body.progres_terkini).slice(0, 1000);
+      changes.push(`Progres -> ${item.progres_terkini.slice(0, 80)}`);
+    }
+    if (req.body.pihak_terkait !== undefined) item.pihak_terkait = sanitize(req.body.pihak_terkait).slice(0, 160);
+    if (req.body.pic_pelapor !== undefined) item.pic_pelapor = sanitize(req.body.pic_pelapor).slice(0, 120);
+    if (req.body.deskripsi !== undefined) item.deskripsi = sanitize(req.body.deskripsi).slice(0, 3000);
+    if (req.body.target_selesai !== undefined) item.target_selesai = sanitize(req.body.target_selesai).slice(0, 32);
+
+    item.updated_at = new Date().toISOString();
+    appendAudit(
+      ctx,
+      'UPDATE',
+      'DB_Case_Umum',
+      item.hr_case_id,
+      changes.length > 0 ? `${item.judul_case}: ${changes.join('; ')}` : `Perbarui ${item.hr_case_id}`
+    );
+    savePortalDb();
+    res.json(item);
+  });
+
+  app.post('/api/hr-cases/:id/discussions', (req, res) => {
+    const ctx = requireRole(req, res, ['DEVELOPER', 'HRGA']);
+    if (!ctx) return;
+
+    const item = db.hrCases.find((c) => c.hr_case_id === req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Data case umum tidak ditemukan.' });
+      return;
+    }
+
+    const withPerson = sanitize(req.body.didiskusikan_dengan).slice(0, 160);
+    const resultText = sanitize(req.body.hasil_diskusi).slice(0, 3000);
+    if (!withPerson || !resultText) {
+      res.status(400).json({ error: 'Nama atasan/pihak diskusi dan hasil diskusi wajib diisi.' });
+      return;
+    }
+
+    const validStatuses: GeneralCaseStatus[] = [
+      'Baru Dicatat',
+      'Sedang Diproses',
+      'Menunggu Arahan Atasan',
+      'Tindak Lanjut',
+      'Selesai',
+      'Ditutup',
+    ];
+    const requestedNextStatus = sanitize(req.body.status_case) as GeneralCaseStatus;
+    if (requestedNextStatus && validStatuses.includes(requestedNextStatus)) {
+      item.status_case = requestedNextStatus;
+    }
+    if (req.body.progres_terkini !== undefined && sanitize(req.body.progres_terkini)) {
+      item.progres_terkini = sanitize(req.body.progres_terkini).slice(0, 1000);
+    }
+
+    const nowIso = new Date().toISOString();
+    const discId = `DISC-${Date.now().toString(36).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
+    const tglDiskusi = sanitize(req.body.tgl_diskusi).slice(0, 32) || nowIso.slice(0, 10);
+
+    const newDisc: GeneralCaseDiscussion = {
+      disc_id: discId,
+      hr_case_id: item.hr_case_id,
+      tgl_diskusi: tglDiskusi,
+      didiskusikan_dengan: withPerson,
+      hasil_diskusi: resultText,
+      status_saat_itu: item.status_case,
+      tindak_lanjut: sanitize(req.body.tindak_lanjut).slice(0, 1000),
+      dicatat_oleh: ctx.name || ctx.username,
+      created_at: nowIso,
+    };
+
+    item.updated_at = nowIso;
+    db.hrCaseDiscussions.unshift(newDisc);
+    appendAudit(
+      ctx,
+      'CREATE',
+      'DB_Diskusi_Case',
+      discId,
+      `Catatan diskusi ${item.hr_case_id} dengan ${withPerson} (${tglDiskusi})`
+    );
+    savePortalDb();
+    res.status(201).json({ discussion: newDisc, updatedCase: item });
+  });
+
   app.get('/api/reports/summary', (req, res) => {
     const ctx = requireRole(req, res, ['DEVELOPER', 'HRGA', 'MANAJEMEN']);
     if (!ctx) return;
@@ -2365,6 +2993,11 @@ async function startServer() {
     res.json(report);
   });
 
+  // Explicit 404 for unknown /api/* routes so SPA fallback never masks API typos
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+  });
+
   // Vite dev middleware or production static assets
   const distDir = path.resolve(process.cwd(), 'dist');
   if (process.env.NODE_ENV === 'production' && fs.existsSync(distDir)) {
@@ -2373,11 +3006,38 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
+    const hmrEnabled = process.env.ENABLE_HMR === 'true' && process.env.DISABLE_HMR !== 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: hmrEnabled ? true : false,
+        ws: hmrEnabled ? undefined : false,
+      },
       appType: 'spa',
     });
+
+    if (!hmrEnabled) {
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const result = await vite.transformRequest('/@vite/client');
+          if (!result?.code) {
+            next();
+            return;
+          }
+          const patchedCode = result.code.replace(
+            /const transport = normalizeModuleRunnerTransport\(\(\(\) => \{[\s\S]*?\}\)\(\)\);/,
+            'const transport = normalizeModuleRunnerTransport({ async connect() {}, async disconnect() {}, send() {} });'
+          );
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.send(patchedCode);
+        } catch {
+          next();
+        }
+      });
+    }
+
     app.use(vite.middlewares);
   }
 

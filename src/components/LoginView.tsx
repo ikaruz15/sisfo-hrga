@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff, History, KeyRound, Lock, ShieldCheck, Truck, UserCheck, X } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginViewProps {
   needsDeveloperSetup: boolean;
@@ -7,11 +8,13 @@ interface LoginViewProps {
   appBrandName?: string;
   appLogoUrl?: string;
   loading?: boolean;
+  googleLoading?: boolean;
   errorMessage?: string;
   usernameHistory?: string[];
   onRemoveSavedUsername?: (username: string) => void;
   onClearUsernameHistory?: () => void;
   onLogin: (username: string, password: string) => Promise<void>;
+  onGoogleDeveloperLogin?: () => Promise<void>;
   onSetupDeveloper: (payload: {
     username: string;
     nama_lengkap: string;
@@ -26,11 +29,13 @@ export function LoginView({
   appBrandName = 'Fleet & HRGA 2026',
   appLogoUrl = '',
   loading = false,
+  googleLoading = false,
   errorMessage = '',
   usernameHistory = [],
   onRemoveSavedUsername,
   onClearUsernameHistory,
   onLogin,
+  onGoogleDeveloperLogin,
   onSetupDeveloper,
 }: LoginViewProps) {
   const [username, setUsername] = useState(() => usernameHistory[0] || '');
@@ -155,8 +160,40 @@ export function LoginView({
                   Buat Username &amp; Password Developer
                 </h2>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Belum ada password Developer yang terdaftar. Tetapkan akun Developer pertama Anda sebelum membagikan portal ke HRGA, Manajemen, dan Driver.
+                  Jika Anda sudah pernah menyimpan data ke Cloud Database sebelumnya, gunakan tombol <strong>Masuk Cepat Google Developer</strong> di bawah agar tidak perlu membuat akun ulang dan seluruh data tim langsung dipulihkan.
                 </p>
+              </div>
+
+              {onGoogleDeveloperLogin && (
+                <div className="p-3.5 bg-blue-50/70 border border-blue-200 rounded-xl space-y-2.5">
+                  <button
+                    type="button"
+                    disabled={loading || googleLoading}
+                    onClick={() => void onGoogleDeveloperLogin()}
+                    className="w-full min-h-[44px] px-4 bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 text-sm font-semibold rounded-lg flex items-center justify-center gap-2.5 disabled:opacity-50"
+                  >
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
+                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                    </svg>
+                    <span>
+                      {googleLoading ? 'Memverifikasi & Memulihkan Data...' : 'Masuk Cepat dengan Google Developer & Pulihkan Data'}
+                    </span>
+                  </button>
+                  <p className="text-[11px] text-blue-900 leading-relaxed">
+                    Khusus akun Google Developer resmi. Sekali klik langsung masuk &amp; memulihkan data kendaraan, case, serta akun/password tim dari Cloud Database.
+                  </p>
+                </div>
+              )}
+
+              <div className="relative flex items-center py-0.5">
+                <div className="flex-grow border-t border-slate-200" />
+                <span className="shrink-0 mx-3 text-[11px] font-medium text-slate-400">
+                  atau buat akun Developer manual (pertama kali)
+                </span>
+                <div className="flex-grow border-t border-slate-200" />
               </div>
 
               {activeError && (
@@ -373,18 +410,48 @@ export function LoginView({
 
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || googleLoading}
                 className="w-full min-h-[44px] bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Lock className="w-4 h-4" />
                 <span>{loading ? 'Memverifikasi...' : 'Masuk ke Portal'}</span>
               </button>
 
+              {onGoogleDeveloperLogin && (
+                <>
+                  <div className="relative flex items-center py-0.5">
+                    <div className="flex-grow border-t border-slate-200" />
+                    <span className="shrink-0 mx-3 text-[11px] font-medium text-slate-400">atau khusus Developer</span>
+                    <div className="flex-grow border-t border-slate-200" />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loading || googleLoading}
+                    onClick={() => void onGoogleDeveloperLogin()}
+                    className="w-full min-h-[42px] px-4 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
+                      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                    </svg>
+                    <span>
+                      {googleLoading ? 'Memverifikasi Google Developer...' : 'Masuk Cepat dengan Google Developer'}
+                    </span>
+                  </button>
+                </>
+              )}
+
               <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
                 Belum memiliki akun atau lupa password? Hubungi <strong>Developer</strong> untuk membuat atau menyetel ulang akun Anda pada menu <em>Pengaturan &amp; Akses</em>.
               </p>
             </form>
           )}
+
+          <div className="mt-5 pt-4 border-t border-slate-100">
+            <PWAInstallButton variant="banner" brandName={appBrandName} />
+          </div>
         </div>
       </div>
     </div>

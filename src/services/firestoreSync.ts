@@ -14,6 +14,9 @@ import type {
   ActualInspection,
   AuditLogRecord,
   DocumentArchiveRecord,
+  GeneralCaseDiscussion,
+  GeneralCaseRecord,
+  GeneralCaseStatus,
   KeyHistoryLog,
   KmLog,
   LegalityRecord,
@@ -51,6 +54,17 @@ const VALID_KEY_STATUSES: SpareKeyStatus[] = [
 ];
 
 const VALID_ROLES: UserRole[] = ['DEVELOPER', 'HRGA', 'MANAJEMEN', 'DRIVER'];
+
+const VALID_GENERAL_CASE_STATUSES: GeneralCaseStatus[] = [
+  'Baru Dicatat',
+  'Sedang Diproses',
+  'Menunggu Arahan Atasan',
+  'Tindak Lanjut',
+  'Selesai',
+  'Ditutup',
+];
+
+const SCRYPT_HASH_REGEX = /^[a-f0-9]{32}:[a-f0-9]{128}$/;
 
 export function isFirebaseCloudAuthorized(): boolean {
   const user = auth.currentUser;
@@ -451,10 +465,14 @@ function sanitizeAuditLog(item: AuditLogRecord): { id: string; full: Record<stri
   };
 }
 
-function sanitizeUser(item: UserRoleRecord): { id: string; full: Record<string, unknown>; mutable: Record<string, unknown> } {
+function sanitizeUser(
+  item: UserRoleRecord,
+  credentialsMap?: Record<string, string>
+): { id: string; full: Record<string, unknown>; mutable: Record<string, unknown> } {
   const id = toSafeId(item.user_id, 'USR');
   const role = VALID_ROLES.includes(item.role) ? item.role : 'MANAJEMEN';
   const rawUsername = clipStr(item.username || item.email?.split('@')[0] || id, 64).toLowerCase();
+  const candidateHash = clipStr(credentialsMap?.[id] || item.password_hash, 200);
   const mutable: Record<string, unknown> = {
     username: rawUsername.length >= 2 ? rawUsername : `u_${id}`.slice(0, 64),
     email: clipStr(item.email, 160),
@@ -464,9 +482,61 @@ function sanitizeUser(item: UserRoleRecord): { id: string; full: Record<string, 
     is_active: Boolean(item.is_active),
     updated_at: clipStr(item.updated_at, 64, new Date().toISOString()),
   };
+  if (SCRYPT_HASH_REGEX.test(candidateHash)) {
+    mutable.password_hash = candidateHash;
+  }
   return {
     id,
     full: { user_id: id, ...mutable },
+    mutable,
+  };
+}
+
+function sanitizeGeneralCase(item: GeneralCaseRecord): { id: string; full: Record<string, unknown>; mutable: Record<string, unknown> } {
+  const id = toSafeId(item.hr_case_id, 'GC');
+  const status = VALID_GENERAL_CASE_STATUSES.includes(item.status_case) ? item.status_case : 'Baru Dicatat';
+  const rawDate = clipStr(item.tgl_lapor, 32, new Date().toISOString().slice(0, 10));
+  const rawTitle = clipStr(item.judul_case, 200, 'Case Operasional');
+  const rawDomain = clipStr(item.bidang, 80, 'Lainnya / Umum');
+  const mutable: Record<string, unknown> = {
+    tgl_lapor: rawDate.length >= 4 ? rawDate : new Date().toISOString().slice(0, 10),
+    judul_case: rawTitle.length >= 2 ? rawTitle : `${rawTitle}-`,
+    bidang: rawDomain.length >= 2 ? rawDomain : 'Lainnya / Umum',
+    pic_pelapor: clipStr(item.pic_pelapor, 120),
+    pihak_terkait: clipStr(item.pihak_terkait, 160),
+    deskripsi: clipStr(item.deskripsi, 3000),
+    prioritas: clipStr(item.prioritas, 32, 'Sedang'),
+    status_case: status,
+    progres_terkini: clipStr(item.progres_terkini, 1000),
+    target_selesai: clipStr(item.target_selesai, 32),
+    created_by: clipStr(item.created_by, 120),
+    created_at: clipStr(item.created_at, 64, new Date().toISOString()),
+    updated_at: clipStr(item.updated_at, 64, new Date().toISOString()),
+  };
+  return {
+    id,
+    full: { hr_case_id: id, ...mutable },
+    mutable,
+  };
+}
+
+function sanitizeGeneralCaseDiscussion(item: GeneralCaseDiscussion): { id: string; hrCaseId: string; full: Record<string, unknown>; mutable: Record<string, unknown> } {
+  const id = toSafeId(item.disc_id, 'DISC');
+  const hrCaseId = toSafeId(item.hr_case_id, 'GC');
+  const rawDate = clipStr(item.tgl_diskusi, 32, new Date().toISOString().slice(0, 10));
+  const mutable: Record<string, unknown> = {
+    tgl_diskusi: rawDate.length >= 4 ? rawDate : new Date().toISOString().slice(0, 10),
+    didiskusikan_dengan: clipStr(item.didiskusikan_dengan, 160, 'Atasan / Pimpinan'),
+    hasil_diskusi: clipStr(item.hasil_diskusi, 3000, '-'),
+    status_saat_itu: clipStr(item.status_saat_itu, 80),
+    tindak_lanjut: clipStr(item.tindak_lanjut, 1000),
+    dicatat_oleh: clipStr(item.dicatat_oleh, 120),
+    created_at: clipStr(item.created_at, 64, new Date().toISOString()),
+  };
+  return {
+    id,
+    hrCaseId,
+    full: { disc_id: id, hr_case_id: hrCaseId, ...mutable },
     mutable,
   };
 }
@@ -538,7 +608,8 @@ export interface CloudSyncResult {
 
 export async function syncPortalSnapshotToFirestore(
   snapshot: PortalDatabaseState,
-  actorLabel?: string
+  actorLabel?: string,
+  credentialsMap?: Record<string, string>
 ): Promise<CloudSyncResult> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified) {
@@ -546,7 +617,7 @@ export async function syncPortalSnapshotToFirestore(
   }
   const uid = user.uid;
 
-  // Read existing docs across all 16 collections in parallel to minimize writes (quota-efficient diff)
+  // Read existing docs across all 18 collections in parallel to minimize writes (quota-efficient diff)
   const [
     exVehicles,
     exServices,
@@ -563,6 +634,8 @@ export async function syncPortalSnapshotToFirestore(
     exTaxes,
     exCases,
     exServiceDetails,
+    exHrCases,
+    exHrCaseDiscussions,
     exMeta,
   ] = await Promise.all([
     fetchExistingCollectionMap('vehicles'),
@@ -580,6 +653,8 @@ export async function syncPortalSnapshotToFirestore(
     fetchExistingCollectionMap('taxes'),
     fetchExistingCollectionMap('cases'),
     fetchExistingCollectionMap('service_details'),
+    fetchExistingCollectionMap('hr_cases'),
+    fetchExistingCollectionMap('hr_case_discussions'),
     fetchExistingCollectionMap('portal_meta'),
   ]);
 
@@ -593,10 +668,16 @@ export async function syncPortalSnapshotToFirestore(
 
   const sanitizedReferences = snapshot.references.map(sanitizeReference);
   const sanitizedConfigs = snapshot.configs.map(sanitizeConfig);
-  const sanitizedUsers = snapshot.users.map(sanitizeUser);
+  const sanitizedUsers = snapshot.users.map((u) => sanitizeUser(u, credentialsMap));
   const sanitizedLoans = snapshot.loans.map(sanitizeLoan);
   const sanitizedDocs = snapshot.documents.map(sanitizeDocument);
   const sanitizedAudits = snapshot.auditLogs.slice(0, 120).map(sanitizeAuditLog);
+
+  const sanitizedHrCases = (snapshot.hrCases || []).map(sanitizeGeneralCase);
+  const validHrCaseIds = new Set(sanitizedHrCases.map((hc) => hc.id));
+  const sanitizedHrCaseDiscussions = (snapshot.hrCaseDiscussions || [])
+    .map(sanitizeGeneralCaseDiscussion)
+    .filter((d) => validHrCaseIds.has(d.hrCaseId));
 
   const sanitizedInspections = snapshot.inspections
     .map(sanitizeInspection)
@@ -629,6 +710,7 @@ export async function syncPortalSnapshotToFirestore(
     planCollectionDiff('loans', sanitizedLoans, exLoans),
     planCollectionDiff('documents', sanitizedDocs, exDocuments),
     planCollectionDiff('audit_logs', sanitizedAudits, exAuditLogs),
+    planCollectionDiff('hr_cases', sanitizedHrCases, exHrCases),
   ];
 
   const wave2Plans = [
@@ -639,6 +721,7 @@ export async function syncPortalSnapshotToFirestore(
     planCollectionDiff('taxes', sanitizedTaxes, exTaxes),
     planCollectionDiff('cases', sanitizedCases, exCases),
     planCollectionDiff('service_details', sanitizedServiceDetails, exServiceDetails),
+    planCollectionDiff('hr_case_discussions', sanitizedHrCaseDiscussions, exHrCaseDiscussions),
   ];
 
   const metaMutable = {
@@ -747,6 +830,8 @@ export async function loadPortalFromFirestore(): Promise<CloudLoadResult> {
     users,
     references,
     configs,
+    hrCases,
+    hrCaseDiscussions,
   ] = await Promise.all([
     listCollectionDocs<ActualInspection>('inspections'),
     listCollectionDocs<KeyHistoryLog>('key_history'),
@@ -762,6 +847,8 @@ export async function loadPortalFromFirestore(): Promise<CloudLoadResult> {
     listCollectionDocs<UserRoleRecord>('portal_users'),
     listCollectionDocs<ReferenceItem>('references'),
     listCollectionDocs<SystemConfigItem>('configs'),
+    listCollectionDocs<GeneralCaseRecord>('hr_cases'),
+    listCollectionDocs<GeneralCaseDiscussion>('hr_case_discussions'),
   ]);
 
   vehicles.sort((a, b) => String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
@@ -770,6 +857,8 @@ export async function loadPortalFromFirestore(): Promise<CloudLoadResult> {
   kmLogs.sort((a, b) => String(b.tgl_catat || '').localeCompare(String(a.tgl_catat || '')));
   auditLogs.sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
   references.sort((a, b) => Number(a.urutan || 0) - Number(b.urutan || 0));
+  hrCases.sort((a, b) => String(b.updated_at || b.tgl_lapor || '').localeCompare(String(a.updated_at || a.tgl_lapor || '')));
+  hrCaseDiscussions.sort((a, b) => String(b.tgl_diskusi || b.created_at || '').localeCompare(String(a.tgl_diskusi || a.created_at || '')));
 
   return {
     hasData: true,
@@ -790,6 +879,8 @@ export async function loadPortalFromFirestore(): Promise<CloudLoadResult> {
       users,
       references,
       configs,
+      hrCases,
+      hrCaseDiscussions,
     },
   };
 }

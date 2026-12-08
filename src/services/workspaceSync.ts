@@ -104,12 +104,82 @@ export async function provisionNewGoogleSpreadsheet(): Promise<ProvisionedSpread
   };
 }
 
+async function getExistingSheetTitles(spreadsheetId: string, token: string): Promise<Set<string>> {
+  const metaRes = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties.title`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (!metaRes.ok) {
+    throw new Error(await parseGoogleApiError(metaRes, 'Gagal membaca struktur tab Google Sheets'));
+  }
+  const meta = await metaRes.json();
+  const titles = (meta.sheets || []).map((s: any) => String(s?.properties?.title || '').trim()).filter(Boolean);
+  return new Set(titles);
+}
+
+async function ensureMissingTabsExist(spreadsheetId: string, token: string, requiredTabs: string[]): Promise<void> {
+  const existing = await getExistingSheetTitles(spreadsheetId, token);
+  const missing = requiredTabs.filter((name) => !existing.has(name));
+  if (missing.length === 0) return;
+
+  const requests = missing.map((title) => ({
+    addSheet: {
+      properties: {
+        title,
+        gridProperties: { frozenRowCount: 1 },
+      },
+    },
+  }));
+
+  const res = await fetch(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ requests }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(await parseGoogleApiError(res, 'Gagal menambahkan tab baru ke Google Sheets'));
+  }
+}
+
 export async function syncPortalSnapshotToSheet(
   spreadsheetId: string,
-  state: Pick<PortalDatabaseState, 'vehicles' | 'inspections' | 'keyHistory' | 'kmLogs' | 'legalities' | 'taxes' | 'services' | 'serviceDetails' | 'cases' | 'loans' | 'documents' | 'auditLogs' | 'users' | 'references' | 'configs'>
+  state: Pick<
+    PortalDatabaseState,
+    | 'vehicles'
+    | 'inspections'
+    | 'keyHistory'
+    | 'kmLogs'
+    | 'legalities'
+    | 'taxes'
+    | 'services'
+    | 'serviceDetails'
+    | 'cases'
+    | 'loans'
+    | 'documents'
+    | 'auditLogs'
+    | 'users'
+    | 'references'
+    | 'configs'
+    | 'hrCases'
+    | 'hrCaseDiscussions'
+  >
 ): Promise<{ updatedCells: number }> {
   const token = getAccessToken();
   if (!token) throw new Error('Silakan masuk dengan Google terlebih dahulu.');
+
+  await ensureMissingTabsExist(
+    spreadsheetId,
+    token,
+    DB_SCHEMA_SPECS.map((s) => s.sheetName)
+  );
 
   const toRows = (sheetName: string, records: Record<string, any>[]) => {
     const spec = DB_SCHEMA_SPECS.find((s) => s.sheetName === sheetName);
@@ -137,6 +207,8 @@ export async function syncPortalSnapshotToSheet(
     { range: 'DB_User_Role!A1', values: toRows('DB_User_Role', state.users) },
     { range: 'DB_Referensi!A1', values: toRows('DB_Referensi', state.references) },
     { range: 'DB_Config!A1', values: toRows('DB_Config', state.configs) },
+    { range: 'DB_Case_Umum!A1', values: toRows('DB_Case_Umum', state.hrCases || []) },
+    { range: 'DB_Diskusi_Case!A1', values: toRows('DB_Diskusi_Case', state.hrCaseDiscussions || []) },
   ];
 
   const res = await fetch(
@@ -186,7 +258,13 @@ export async function pullPortalFromSheet(
   const token = getAccessToken();
   if (!token) throw new Error('Silakan masuk dengan Google terlebih dahulu.');
 
-  const ranges = DB_SCHEMA_SPECS.map((s) => encodeURIComponent(`'${s.sheetName}'!A1:Z2000`)).join('&ranges=');
+  const existingTitles = await getExistingSheetTitles(spreadsheetId, token);
+  const availableSpecs = DB_SCHEMA_SPECS.filter((s) => existingTitles.has(s.sheetName));
+  if (availableSpecs.length === 0) {
+    return {};
+  }
+
+  const ranges = availableSpecs.map((s) => encodeURIComponent(`'${s.sheetName}'!A1:Z2000`)).join('&ranges=');
   const res = await fetch(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchGet?ranges=${ranges}`,
     {
@@ -232,7 +310,7 @@ export async function pullPortalFromSheet(
   };
 
   const sheetMap = new Map<string, Record<string, any>[]>();
-  DB_SCHEMA_SPECS.forEach((spec, idx) => {
+  availableSpecs.forEach((spec, idx) => {
     sheetMap.set(spec.sheetName, parseSheetRows(spec.sheetName, valueRanges[idx]?.values));
   });
 
@@ -259,6 +337,8 @@ export async function pullPortalFromSheet(
   setIfAny('users', 'DB_User_Role');
   setIfAny('references', 'DB_Referensi');
   setIfAny('configs', 'DB_Config');
+  setIfAny('hrCases', 'DB_Case_Umum');
+  setIfAny('hrCaseDiscussions', 'DB_Diskusi_Case');
 
   return out;
 }

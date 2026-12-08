@@ -2,6 +2,8 @@ import type {
   ActualInspection,
   AuditLogRecord,
   DocumentArchiveRecord,
+  GeneralCaseDiscussion,
+  GeneralCaseRecord,
   KeyHistoryLog,
   KmLog,
   LegalityRecord,
@@ -32,6 +34,8 @@ export interface PortalDatabaseState {
   users: UserRoleRecord[];
   references: ReferenceItem[];
   configs: SystemConfigItem[];
+  hrCases: GeneralCaseRecord[];
+  hrCaseDiscussions: GeneralCaseDiscussion[];
 }
 
 export const OFFICIAL_PLACEMENT_LOCATIONS = [
@@ -608,5 +612,7 @@ export function createInitialSeedDatabase(): PortalDatabaseState {
       { config_key: 'APP_BRAND_NAME', config_value: 'Fleet & HRGA 2026', deskripsi: 'Nama perusahaan atau judul portal pada halaman login dan header aplikasi', updated_by: 'developer', updated_at: '2026-11-01T08:00:00Z' },
       { config_key: 'APP_LOGO_DATA_URL', config_value: '', deskripsi: 'Logo perusahaan (PNG/JPG/WebP/SVG) untuk halaman login dan sidebar aplikasi', updated_by: 'developer', updated_at: '2026-11-01T08:00:00Z' },
     ],
+    hrCases: [],
+    hrCaseDiscussions: [],
   };
 }

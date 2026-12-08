@@ -8,6 +8,7 @@ import { InspectionView } from './components/InspectionView';
 import { LayoutShell } from './components/LayoutShell';
 import { LegalityTaxView } from './components/LegalityTaxView';
 import { LoginView } from './components/LoginView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { OperationsView } from './components/OperationsView';
 import { ReportsView } from './components/ReportsView';
 import { SettingsView, type LoginHistoryItem } from './components/SettingsView';
@@ -18,9 +19,16 @@ import {
   loadPortalFromFirestore,
   syncPortalSnapshotToFirestore,
 } from './services/firestoreSync';
-import { getAccessToken, googleSignIn, initAuth, logoutWorkspace } from './services/googleAuth';
+import {
+  getAccessToken,
+  getFirebaseIdToken,
+  googleSignIn,
+  initAuth,
+  logoutWorkspace,
+} from './services/googleAuth';
 import { pullPortalFromSheet, syncPortalSnapshotToSheet } from './services/workspaceSync';
 import type { ActiveModule, DashboardSummary, SpareKeyStatus, UserRole } from './types/fleet';
+import { apiUrl } from './utils/api';
 
 interface AuthenticatedUser {
   user_id: string;
@@ -37,6 +45,7 @@ export default function App() {
   const [authUser, setAuthUser] = useState<AuthenticatedUser | null>(null);
   const [authStatusLoading, setAuthStatusLoading] = useState(true);
   const [needsDeveloperSetup, setNeedsDeveloperSetup] = useState(false);
+  const [serverIsFreshBoot, setServerIsFreshBoot] = useState(false);
   const [developerPasscodeEnvSet, setDeveloperPasscodeEnvSet] = useState(false);
   const [authActionLoading, setAuthActionLoading] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -77,6 +86,8 @@ export default function App() {
   const syncInFlightRef = useRef(false);
   const cloudSyncInFlightRef = useRef(false);
   const autoRestoredBootRef = useRef(false);
+  const autoBootSignInAttemptedRef = useRef(false);
+  const manualLogoutRef = useRef(false);
   const lastAutoErrorToastRef = useRef(0);
 
   const [usernameHistory, setUsernameHistory] = useState<string[]>(() => {
@@ -166,9 +177,10 @@ export default function App() {
   const refreshAuthStatus = useCallback(async () => {
     setAuthStatusLoading(true);
     try {
-      const res = await fetch('/api/auth/status');
+      const res = await fetch(apiUrl('/api/auth/status'));
       const json = await res.json();
       setNeedsDeveloperSetup(Boolean(json.needsDeveloperSetup));
+      setServerIsFreshBoot(Boolean(json.isFreshServerBoot));
       setDeveloperPasscodeEnvSet(Boolean(json.developerPasscodeEnvSet));
       if (typeof json.appBrandName === 'string' && json.appBrandName.trim()) {
         setAppBrandName(json.appBrandName.trim());
@@ -206,23 +218,26 @@ export default function App() {
       else mimeType = '';
     }
 
-    const iconHref = `/api/branding/favicon?v=${versionTag}`;
+    const iconHref = appLogoUrl
+      ? apiUrl(`/api/branding/favicon?v=${versionTag}`)
+      : '/pwa-192x192.png';
     const existingLinks = document.head.querySelectorAll(
-      'link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]'
+      'link[rel="icon"], link[rel="shortcut icon"]'
     );
     existingLinks.forEach((node) => node.parentNode?.removeChild(node));
 
     const defs: Array<{ id: string; rel: string }> = [
       { id: 'app-favicon', rel: 'icon' },
       { id: 'app-shortcut-icon', rel: 'shortcut icon' },
-      { id: 'app-apple-icon', rel: 'apple-touch-icon' },
     ];
     for (const def of defs) {
       const link = document.createElement('link');
       link.id = def.id;
       link.rel = def.rel;
-      if (mimeType && def.rel !== 'apple-touch-icon') {
+      if (appLogoUrl && mimeType) {
         link.type = mimeType;
+      } else if (!appLogoUrl) {
+        link.type = 'image/png';
       }
       link.href = iconHref;
       document.head.appendChild(link);
@@ -247,7 +262,7 @@ export default function App() {
 
   const apiFetch = useCallback(
     async (url: string, opts: RequestInit = {}) => {
-      const res = await fetch(url, {
+      const res = await fetch(apiUrl(url), {
         ...opts,
         headers: {
           'Content-Type': 'application/json',
@@ -278,7 +293,7 @@ export default function App() {
     ) => {
       const token = overrideToken || authToken;
       if (!token) return;
-      const res = await fetch('/api/portal/mark-sheet-synced', {
+      const res = await fetch(apiUrl('/api/portal/mark-sheet-synced'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -302,7 +317,7 @@ export default function App() {
     async (syncedVersion?: number, overrideToken?: string) => {
       const token = overrideToken || authToken;
       if (!token) return;
-      const res = await fetch('/api/portal/mark-cloud-synced', {
+      const res = await fetch(apiUrl('/api/portal/mark-cloud-synced'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -320,7 +335,7 @@ export default function App() {
 
   const fetchFullPortalSnapshot = useCallback(async (token: string) => {
     const authedFetch = async (url: string) => {
-      const res = await fetch(url, {
+      const res = await fetch(apiUrl(url), {
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
@@ -331,7 +346,7 @@ export default function App() {
       return json;
     };
 
-    const [statusRes, boot, veh, insp, ops, leg, setRes] = await Promise.all([
+    const [statusRes, boot, veh, insp, ops, leg, setRes, hrCaseRes] = await Promise.all([
       authedFetch('/api/portal/sync-status'),
       authedFetch('/api/portal/bootstrap'),
       authedFetch('/api/vehicles?pageSize=100'),
@@ -339,6 +354,7 @@ export default function App() {
       authedFetch('/api/operations'),
       authedFetch('/api/legalities'),
       authedFetch('/api/settings'),
+      authedFetch('/api/hr-cases').catch(() => ({ hrCases: [], hrCaseDiscussions: [] })),
     ]);
 
     const cfgs: any[] = setRes.configs || [];
@@ -365,6 +381,8 @@ export default function App() {
       configs: cfgs,
       auditLogs: setRes.auditLogs || [],
       documents: setRes.documents || [],
+      hrCases: hrCaseRes.hrCases || [],
+      hrCaseDiscussions: hrCaseRes.hrCaseDiscussions || [],
     };
     setDashboard(boot.dashboard);
     portalStateRef.current = freshSnapshot;
@@ -381,10 +399,18 @@ export default function App() {
       cloudSyncInFlightRef.current = true;
       setCloudSyncBusy(true);
       try {
-        const { statusRes, freshSnapshot } = await fetchFullPortalSnapshot(token);
+        const [{ statusRes, freshSnapshot }, credRes] = await Promise.all([
+          fetchFullPortalSnapshot(token),
+          fetch(apiUrl('/api/portal/cloud-credentials'), {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+            .then((r) => (r.ok ? r.json() : { credentials: {} }))
+            .catch(() => ({ credentials: {} })),
+        ]);
         const result = await syncPortalSnapshotToFirestore(
           freshSnapshot,
-          authUser?.username || firebaseCloudEmail || 'developer'
+          authUser?.username || firebaseCloudEmail || 'developer',
+          credRes?.credentials || {}
         );
         await markCloudSyncedOnServer(statusRes.dataVersion, token);
         if (reason === 'manual' || result.writtenOps > 0 || result.deletedOps > 0) {
@@ -453,7 +479,7 @@ export default function App() {
       if (!user || !token) return;
 
       const authedFetch = async (url: string) => {
-        const res = await fetch(url, {
+        const res = await fetch(apiUrl(url), {
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
@@ -494,7 +520,7 @@ export default function App() {
           portalStateRef.current = nextStateSnapshot;
           setPortalState(nextStateSnapshot);
         } else {
-          const [boot, veh, insp, ops, leg, setRes, syncRes] = await Promise.all([
+          const [boot, veh, insp, ops, leg, setRes, syncRes, hrCaseRes] = await Promise.all([
             authedFetch('/api/portal/bootstrap'),
             authedFetch('/api/vehicles?pageSize=100'),
             authedFetch('/api/inspections'),
@@ -504,6 +530,7 @@ export default function App() {
             user.role === 'DEVELOPER' || user.role === 'HRGA'
               ? authedFetch('/api/portal/sync-status').catch(() => null)
               : Promise.resolve(null),
+            authedFetch('/api/hr-cases').catch(() => ({ hrCases: [], hrCaseDiscussions: [] })),
           ]);
           setDashboard(boot.dashboard);
           const cfgs: any[] = setRes.configs || [];
@@ -552,6 +579,8 @@ export default function App() {
             configs: cfgs,
             auditLogs: setRes.auditLogs || [],
             documents: setRes.documents || [],
+            hrCases: hrCaseRes.hrCases || [],
+            hrCaseDiscussions: hrCaseRes.hrCaseDiscussions || [],
           };
           portalStateRef.current = nextStateSnapshot;
           setPortalState(nextStateSnapshot);
@@ -593,7 +622,7 @@ export default function App() {
           }
           return false;
         }
-        const hydrateRes = await fetch('/api/portal/hydrate', {
+        const hydrateRes = await fetch(apiUrl('/api/portal/hydrate'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -638,7 +667,7 @@ export default function App() {
       setSyncBusy(true);
       try {
         const pulled = await pullPortalFromSheet(sheetId);
-        const hydrateRes = await fetch('/api/portal/hydrate', {
+        const hydrateRes = await fetch(apiUrl('/api/portal/hydrate'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -680,7 +709,7 @@ export default function App() {
     let cancelled = false;
     const checkSyncBridge = async () => {
       try {
-        const res = await fetch('/api/portal/sync-status', {
+        const res = await fetch(apiUrl('/api/portal/sync-status'), {
           headers: { Authorization: `Bearer ${authToken}` },
         });
         if (!res.ok || cancelled) return;
@@ -760,16 +789,83 @@ export default function App() {
     runDeveloperSheetSync,
   ]);
 
+  // Auto-restore Cloud Database seamlessly after server redeploy/restart when Firebase Developer session is already authorized
+  useEffect(() => {
+    if (
+      authStatusLoading ||
+      authToken ||
+      manualLogoutRef.current ||
+      autoBootSignInAttemptedRef.current ||
+      !firebaseCloudEmail ||
+      (!serverIsFreshBoot && !needsDeveloperSetup)
+    ) {
+      return;
+    }
+
+    autoBootSignInAttemptedRef.current = true;
+    let cancelled = false;
+
+    const autoRecoverAfterBoot = async () => {
+      try {
+        const idToken = await getFirebaseIdToken();
+        if (!idToken || cancelled) return;
+
+        const authRes = await fetch(apiUrl('/api/auth/google-developer-login'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        });
+        const json = await authRes.json().catch(() => ({}));
+        if (!authRes.ok || !json?.token || !json?.user || cancelled) return;
+
+        setNeedsDeveloperSetup(false);
+        setServerIsFreshBoot(false);
+        rememberUsername(json.user.username);
+        setAuthToken(json.token);
+        setAuthUser(json.user);
+        setActiveModule('dashboard');
+
+        let restored = false;
+        if (isFirebaseCloudAuthorized()) {
+          restored = await runCloudDatabaseRestore({ overrideToken: json.token, silent: true });
+        }
+        if (!restored && !cancelled) {
+          await loadAllPortalData(json.user, json.token);
+        } else if (restored && !cancelled) {
+          notify('success', 'Server baru menyala ulang — data Cloud Database dipulihkan otomatis.');
+        }
+      } catch {
+        // Silent fallback: user can still log in manually via LoginView
+      }
+    };
+
+    void autoRecoverAfterBoot();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authStatusLoading,
+    authToken,
+    firebaseCloudEmail,
+    loadAllPortalData,
+    needsDeveloperSetup,
+    notify,
+    rememberUsername,
+    runCloudDatabaseRestore,
+    serverIsFreshBoot,
+  ]);
+
   const handleSetupDeveloper = async (payload: {
     username: string;
     nama_lengkap: string;
     email: string;
     password: string;
   }) => {
+    manualLogoutRef.current = false;
     setAuthActionLoading(true);
     setAuthError('');
     try {
-      const res = await fetch('/api/auth/setup-developer', {
+      const res = await fetch(apiUrl('/api/auth/setup-developer'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -805,10 +901,11 @@ export default function App() {
   };
 
   const handlePortalLogin = async (username: string, password: string) => {
+    manualLogoutRef.current = false;
     setAuthActionLoading(true);
     setAuthError('');
     try {
-      const res = await fetch('/api/auth/login', {
+      const res = await fetch(apiUrl('/api/auth/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
@@ -842,10 +939,80 @@ export default function App() {
     }
   };
 
+  const handleGoogleDeveloperLogin = async () => {
+    manualLogoutRef.current = false;
+    setIsSigningIn(true);
+    setAuthError('');
+    try {
+      const res = await googleSignIn();
+      if (!res?.idToken || !res.user.email) {
+        throw new Error('Gagal mendapatkan verifikasi Google.');
+      }
+
+      const authRes = await fetch(apiUrl('/api/auth/google-developer-login'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: res.idToken }),
+      });
+      const json = await authRes.json().catch(() => ({}));
+      if (!authRes.ok || !json?.token || !json?.user) {
+        throw new Error(json.error || 'Masuk Google Developer ditolak oleh server.');
+      }
+
+      setWorkspaceEmail(res.user.email);
+      if (res.user.emailVerified && isFirebaseCloudAuthorized()) {
+        setFirebaseCloudEmail(res.user.email);
+      }
+
+      setNeedsDeveloperSetup(false);
+      setServerIsFreshBoot(false);
+      rememberUsername(json.user.username);
+      setAuthToken(json.token);
+      setAuthUser(json.user);
+      setActiveModule('dashboard');
+
+      // Check whether server freshly booted and restore Cloud Database automatically
+      let restoredFromCloud = false;
+      try {
+        const statusResp = await fetch(apiUrl('/api/portal/sync-status'), {
+          headers: { Authorization: `Bearer ${json.token}` },
+        });
+        if (statusResp.ok) {
+          const latestStatus: PortalSyncStatusInfo = await statusResp.json();
+          setSyncStatus(latestStatus);
+          if (latestStatus.isFreshServerBoot && isFirebaseCloudAuthorized()) {
+            autoRestoredBootRef.current = true;
+            restoredFromCloud = await runCloudDatabaseRestore({
+              overrideToken: json.token,
+              silent: true,
+            });
+          }
+        }
+      } catch {
+        // Fallback to standard portal data load below
+      }
+
+      if (!restoredFromCloud) {
+        await loadAllPortalData(json.user, json.token);
+      }
+      notify(
+        'success',
+        restoredFromCloud
+          ? `Masuk Google Developer (${res.user.email}) & data Cloud berhasil dipulihkan otomatis.`
+          : `Selamat datang kembali, ${json.user.nama_lengkap} via Google Developer.`
+      );
+    } catch (err: any) {
+      setAuthError(err.message || 'Masuk dengan Google Developer dibatalkan atau gagal.');
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
   const handlePortalLogout = async () => {
+    manualLogoutRef.current = true;
     try {
       if (authToken) {
-        await fetch('/api/auth/logout', {
+        await fetch(apiUrl('/api/auth/logout'), {
           method: 'POST',
           headers: { Authorization: `Bearer ${authToken}` },
         });
@@ -927,6 +1094,7 @@ export default function App() {
   if (!authUser || !authToken) {
     return (
       <>
+        <OfflineIndicator />
         <ToastContainer
           toasts={toasts}
           onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
@@ -937,11 +1105,13 @@ export default function App() {
           appBrandName={appBrandName}
           appLogoUrl={appLogoUrl}
           loading={authActionLoading}
+          googleLoading={isSigningIn}
           errorMessage={authError}
           usernameHistory={usernameHistory}
           onRemoveSavedUsername={removeSavedUsername}
           onClearUsernameHistory={clearUsernameHistory}
           onLogin={handlePortalLogin}
+          onGoogleDeveloperLogin={handleGoogleDeveloperLogin}
           onSetupDeveloper={handleSetupDeveloper}
         />
       </>
@@ -963,6 +1133,7 @@ export default function App() {
       appBrandName={appBrandName}
       appLogoUrl={appLogoUrl}
     >
+      <OfflineIndicator />
       <ToastContainer
         toasts={toasts}
         onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
@@ -1344,7 +1515,54 @@ export default function App() {
             />
           )}
 
-          {activeModule === 'hrga' && activeRole !== 'DRIVER' && <HrgaView />}
+          {activeModule === 'hrga' && activeRole !== 'DRIVER' && (
+            <HrgaView
+              cases={portalState.hrCases || []}
+              discussions={portalState.hrCaseDiscussions || []}
+              activeRole={activeRole}
+              currentUserName={authUser.nama_lengkap}
+              onCreateCase={async (payload) => {
+                try {
+                  const created = await apiFetch('/api/hr-cases', {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                  });
+                  await loadAllPortalData(undefined, undefined, true);
+                  notify('success', `Case ${created.hr_case_id} berhasil dicatat.`);
+                  return created;
+                } catch (err: any) {
+                  notify('error', err.message);
+                  return null;
+                }
+              }}
+              onUpdateCase={async (id, payload) => {
+                try {
+                  await apiFetch(`/api/hr-cases/${id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify(payload),
+                  });
+                  await loadAllPortalData(undefined, undefined, true);
+                  notify('success', 'Status & progres case berhasil diperbarui.');
+                } catch (err: any) {
+                  notify('error', err.message);
+                }
+              }}
+              onAddDiscussion={async (caseId, payload) => {
+                try {
+                  await apiFetch(`/api/hr-cases/${caseId}/discussions`, {
+                    method: 'POST',
+                    body: JSON.stringify(payload),
+                  });
+                  await loadAllPortalData(undefined, undefined, true);
+                  notify('success', `Catatan diskusi dengan ${payload.didiskusikan_dengan} berhasil disimpan.`);
+                  return true;
+                } catch (err: any) {
+                  notify('error', err.message);
+                  return false;
+                }
+              }}
+            />
+          )}
 
           {activeModule === 'pengaturan' && (activeRole === 'DEVELOPER' || activeRole === 'HRGA') && (
             <SettingsView

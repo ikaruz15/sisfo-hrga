@@ -292,6 +292,43 @@ export const DB_SCHEMA_SPECS: SheetSchemaSpec[] = [
       { name: 'updated_at', type: 'DATETIME', description: 'Timestamp pembaruan.' },
     ],
   },
+  {
+    sheetName: 'DB_Case_Umum',
+    group: 'TRANSAKSI',
+    purpose: 'Pencatatan case umum lintas divisi (HRD, GA, Operasional, Armada, Finance, IT) beserta progres terkini.',
+    columns: [
+      { name: 'hr_case_id', type: 'STRING', keyType: 'PK', description: 'ID unik case umum (GC-2026-XXX).' },
+      { name: 'tgl_lapor', type: 'DATE', description: 'Tanggal case dicatat (YYYY-MM-DD).' },
+      { name: 'judul_case', type: 'STRING', description: 'Judul ringkas permasalahan atau topik case.' },
+      { name: 'bidang', type: 'ENUM', description: 'Bidang terkait (HRD & Kepegawaian, GA & Fasilitas, Operasional & Dapur, dll).' },
+      { name: 'pic_pelapor', type: 'STRING', description: 'Nama pelapor atau penanggung jawab tindak lanjut.' },
+      { name: 'pihak_terkait', type: 'STRING', description: 'Karyawan, dapur/cabang, atau pihak terkait case.' },
+      { name: 'deskripsi', type: 'STRING', description: 'Uraian kronologi dan detail permasalahan.' },
+      { name: 'prioritas', type: 'ENUM', validation: 'Rendah|Sedang|Tinggi|Mendesak', description: 'Tingkat urgensi penanganan.' },
+      { name: 'status_case', type: 'ENUM', validation: 'Baru Dicatat|Sedang Diproses|Menunggu Arahan Atasan|Tindak Lanjut|Selesai|Ditutup', description: 'Status posisi case saat ini.' },
+      { name: 'progres_terkini', type: 'STRING', description: 'Ringkasan progres terbaru sampai mana case berjalan.' },
+      { name: 'target_selesai', type: 'DATE', description: 'Target tanggal penyelesaian (opsional).' },
+      { name: 'created_by', type: 'STRING', description: 'Username pencatat awal.' },
+      { name: 'created_at', type: 'DATETIME', description: 'Timestamp dibuat.' },
+      { name: 'updated_at', type: 'DATETIME', description: 'Timestamp pembaruan terakhir.' },
+    ],
+  },
+  {
+    sheetName: 'DB_Diskusi_Case',
+    group: 'RIWAYAT',
+    purpose: 'Riwayat kronologis diskusi dengan atasan (Bu Shanty / Direksi / Atasan lain), tanggal diskusi, dan hasil arahan.',
+    columns: [
+      { name: 'disc_id', type: 'STRING', keyType: 'PK', description: 'ID unik catatan diskusi.' },
+      { name: 'hr_case_id', type: 'STRING', keyType: 'FK', description: 'Referensi ke DB_Case_Umum.hr_case_id.' },
+      { name: 'tgl_diskusi', type: 'DATE', description: 'Tanggal pelaksanaan diskusi (YYYY-MM-DD).' },
+      { name: 'didiskusikan_dengan', type: 'STRING', description: 'Nama atasan atau pihak diskusi (misal Bu Shanty, Direksi).' },
+      { name: 'hasil_diskusi', type: 'STRING', description: 'Ringkasan arahan, keputusan, dan hasil diskusi.' },
+      { name: 'status_saat_itu', type: 'STRING', description: 'Posisi status/progres case saat diskusi berlangsung.' },
+      { name: 'tindak_lanjut', type: 'STRING', description: 'Langkah tindak lanjut yang disepakati.' },
+      { name: 'dicatat_oleh', type: 'STRING', description: 'Petugas pencatat notulen diskusi.' },
+      { name: 'created_at', type: 'DATETIME', description: 'Timestamp pencatatan.' },
+    ],
+  },
 ];
 
 export interface LegacySheetMapping {

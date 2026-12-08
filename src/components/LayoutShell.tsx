@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { ActiveModule, UserRole } from '../types/fleet';
 import { useState } from 'react';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthenticatedPortalUser {
   user_id: string;
@@ -47,7 +48,7 @@ const ALL_NAV_ITEMS: { id: ActiveModule; label: string; shortLabel: string; icon
   { id: 'operasional', label: 'Operasional & Servis', shortLabel: 'Servis', icon: Wrench },
   { id: 'legalitas', label: 'Legalitas & Pajak', shortLabel: 'Legalitas', icon: FileCheck2 },
   { id: 'laporan', label: 'Laporan & Rekap', shortLabel: 'Laporan', icon: BarChart3 },
-  { id: 'hrga', label: 'HRGA (Tahap 2)', shortLabel: 'HRGA', icon: Users },
+  { id: 'hrga', label: 'HR & Case Umum', shortLabel: 'Case Umum', icon: Users },
   { id: 'driver', label: 'Portal Driver & WA HRGA', shortLabel: 'Driver', icon: ShieldAlert },
   { id: 'pengaturan', label: 'Pengaturan & Akses', shortLabel: 'Pengaturan', icon: Settings },
   { id: 'studio', label: 'Sync Google Sheets & DB', shortLabel: 'Sheets DB', icon: Database },
@@ -201,8 +202,9 @@ export function LayoutShell({
             )}
           </div>
 
-          {/* Zone 3: Google Workspace Sync Auth (Developer & HRGA) or Logout on Mobile */}
+          {/* Zone 3: PWA Install + Google Workspace Sync Auth (Developer) or Logout on Mobile */}
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton variant="compact" brandName={appBrandName} />
             {canUseGoogleSync ? (
               workspaceUserEmail ? (
                 <div className="flex items-center gap-2">

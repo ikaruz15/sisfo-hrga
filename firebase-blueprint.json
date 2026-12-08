@@ -298,6 +298,7 @@
         "unit_kerja": { "type": "string", "maxLength": 120 },
         "is_active": { "type": "boolean" },
         "updated_at": { "type": "string", "maxLength": 64 },
+        "password_hash": { "type": "string", "maxLength": 200 },
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -349,6 +350,51 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["meta_id", "vehiclesCount", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "GeneralCase": {
+      "title": "GeneralCase",
+      "description": "Pencatatan case umum lintas bidang HRD, GA, Operasional, Armada, Finance, dan IT beserta progres terkini.",
+      "type": "object",
+      "properties": {
+        "hr_case_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tgl_lapor": { "type": "string", "maxLength": 32 },
+        "judul_case": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "bidang": { "type": "string", "maxLength": 80 },
+        "pic_pelapor": { "type": "string", "maxLength": 120 },
+        "pihak_terkait": { "type": "string", "maxLength": 160 },
+        "deskripsi": { "type": "string", "maxLength": 3000 },
+        "prioritas": { "type": "string", "enum": ["Rendah", "Sedang", "Tinggi", "Mendesak"] },
+        "status_case": { "type": "string", "enum": ["Baru Dicatat", "Sedang Diproses", "Menunggu Arahan Atasan", "Tindak Lanjut", "Selesai", "Ditutup"] },
+        "progres_terkini": { "type": "string", "maxLength": 1000 },
+        "target_selesai": { "type": "string", "maxLength": 32 },
+        "created_by": { "type": "string", "maxLength": 120 },
+        "created_at": { "type": "string", "maxLength": 64 },
+        "updated_at": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hr_case_id", "tgl_lapor", "judul_case", "bidang", "status_case", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "GeneralCaseDiscussion": {
+      "title": "GeneralCaseDiscussion",
+      "description": "Riwayat diskusi case bersama atasan (Bu Shanty / Direksi / lainnya) beserta tanggal dan hasil keputusan.",
+      "type": "object",
+      "properties": {
+        "disc_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hr_case_id": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tgl_diskusi": { "type": "string", "maxLength": 32 },
+        "didiskusikan_dengan": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "hasil_diskusi": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "status_saat_itu": { "type": "string", "maxLength": 80 },
+        "tindak_lanjut": { "type": "string", "maxLength": 1000 },
+        "dicatat_oleh": { "type": "string", "maxLength": 120 },
+        "created_at": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["disc_id", "hr_case_id", "tgl_diskusi", "didiskusikan_dengan", "hasil_diskusi", "ownerUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -415,6 +461,14 @@
     "/portal_meta/{metaId}": {
       "schema": { "$ref": "#/entities/PortalMeta" },
       "description": "Metadata status sinkronisasi Firestore."
+    },
+    "/hr_cases/{hrCaseId}": {
+      "schema": { "$ref": "#/entities/GeneralCase" },
+      "description": "Koleksi case umum lintas divisi HRD, GA, dan operasional."
+    },
+    "/hr_case_discussions/{discId}": {
+      "schema": { "$ref": "#/entities/GeneralCaseDiscussion" },
+      "description": "Koleksi histori diskusi pimpinan atas case umum."
     }
   }
 }

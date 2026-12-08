@@ -38,7 +38,7 @@ export const initAuth = (
   });
 };
 
-export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
+export const googleSignIn = async (): Promise<{ user: User; accessToken: string; idToken: string } | null> => {
   try {
     isSigningIn = true;
     const result = await signInWithPopup(auth, provider);
@@ -46,8 +46,9 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     if (!credential?.accessToken) {
       throw new Error('Gagal mendapatkan izin akses Google Workspace.');
     }
+    const idToken = await result.user.getIdToken();
     cachedAccessToken = credential.accessToken;
-    return { user: result.user, accessToken: cachedAccessToken };
+    return { user: result.user, accessToken: cachedAccessToken, idToken };
   } finally {
     isSigningIn = false;
   }
@@ -55,6 +56,10 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
 
 export const getAccessToken = (): string | null => cachedAccessToken;
 export const getFirebaseCurrentUser = (): User | null => auth.currentUser;
+export const getFirebaseIdToken = async (): Promise<string | null> => {
+  if (!auth.currentUser) return null;
+  return auth.currentUser.getIdToken();
+};
 
 export const logoutWorkspace = async (): Promise<void> => {
   await auth.signOut();

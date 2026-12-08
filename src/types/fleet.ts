@@ -212,6 +212,55 @@ export interface UserRoleRecord {
   is_active: boolean;
   updated_at: string;
   has_password?: boolean;
+  password_hash?: string;
+}
+
+export type GeneralCaseDomain =
+  | 'HRD & Kepegawaian'
+  | 'GA & Fasilitas'
+  | 'Operasional & Dapur'
+  | 'Armada & Distribusi'
+  | 'Finance & Legal'
+  | 'IT & Sistem'
+  | 'Lainnya / Umum';
+
+export type GeneralCasePriority = 'Rendah' | 'Sedang' | 'Tinggi' | 'Mendesak';
+
+export type GeneralCaseStatus =
+  | 'Baru Dicatat'
+  | 'Sedang Diproses'
+  | 'Menunggu Arahan Atasan'
+  | 'Tindak Lanjut'
+  | 'Selesai'
+  | 'Ditutup';
+
+export interface GeneralCaseRecord {
+  hr_case_id: string;
+  tgl_lapor: string;
+  judul_case: string;
+  bidang: GeneralCaseDomain;
+  pic_pelapor: string;
+  pihak_terkait: string;
+  deskripsi: string;
+  prioritas: GeneralCasePriority;
+  status_case: GeneralCaseStatus;
+  progres_terkini: string;
+  target_selesai?: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GeneralCaseDiscussion {
+  disc_id: string;
+  hr_case_id: string;
+  tgl_diskusi: string;
+  didiskusikan_dengan: string;
+  hasil_diskusi: string;
+  status_saat_itu: string;
+  tindak_lanjut: string;
+  dicatat_oleh: string;
+  created_at: string;
 }
 
 export interface ReferenceItem {
