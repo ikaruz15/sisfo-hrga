@@ -666,9 +666,17 @@ export async function syncPortalSnapshotToFirestore(
     .filter((s) => validVehicleIds.has(s.vehicleId));
   const validServiceIds = new Set(sanitizedServices.map((s) => s.id));
 
+  const resolvedCreds: Record<string, string> = { ...(credentialsMap || {}) };
+  exUsers.forEach((docData, docId) => {
+    const existingHash = typeof docData?.password_hash === 'string' ? docData.password_hash.trim() : '';
+    if (!resolvedCreds[docId] && SCRYPT_HASH_REGEX.test(existingHash)) {
+      resolvedCreds[docId] = existingHash;
+    }
+  });
+
   const sanitizedReferences = snapshot.references.map(sanitizeReference);
   const sanitizedConfigs = snapshot.configs.map(sanitizeConfig);
-  const sanitizedUsers = snapshot.users.map((u) => sanitizeUser(u, credentialsMap));
+  const sanitizedUsers = snapshot.users.map((u) => sanitizeUser(u, resolvedCreds));
   const sanitizedLoans = snapshot.loans.map(sanitizeLoan);
   const sanitizedDocs = snapshot.documents.map(sanitizeDocument);
   const sanitizedAudits = snapshot.auditLogs.slice(0, 120).map(sanitizeAuditLog);
@@ -774,6 +782,84 @@ export async function syncPortalSnapshotToFirestore(
     vehiclesCount: sanitizedVehicles.length,
     syncedAt: new Date().toISOString(),
   };
+}
+
+export async function syncSingleUserCredentialToFirestore(
+  userRecord: UserRoleRecord,
+  passwordHash: string | undefined,
+  vehiclesCount: number,
+  actorLabel?: string
+): Promise<boolean> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.emailVerified || !isFirebaseCloudAuthorized()) {
+    return false;
+  }
+
+  const uid = currentUser.uid;
+  const userId = toSafeId(userRecord.user_id, 'USR');
+  const userRef = doc(db, 'portal_users', userId);
+  const metaRef = doc(db, 'portal_meta', 'sync_state');
+
+  const [existingUserSnap, existingMetaSnap] = await Promise.all([
+    getDoc(userRef),
+    getDoc(metaRef),
+  ]);
+
+  const existingData = existingUserSnap.exists()
+    ? (existingUserSnap.data() as Record<string, unknown>)
+    : undefined;
+  const existingHash =
+    typeof existingData?.password_hash === 'string' ? existingData.password_hash.trim() : '';
+  const effectiveHash =
+    passwordHash && SCRYPT_HASH_REGEX.test(passwordHash.trim())
+      ? passwordHash.trim()
+      : existingHash;
+
+  const sanitized = sanitizeUser(
+    userRecord,
+    effectiveHash ? { [userId]: effectiveHash, [userRecord.user_id]: effectiveHash } : undefined
+  );
+
+  const batch = writeBatch(db);
+  if (!existingUserSnap.exists()) {
+    batch.set(userRef, {
+      ...sanitized.full,
+      ownerUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    batch.update(userRef, {
+      ...sanitized.mutable,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  const metaMutable = {
+    vehiclesCount: Math.max(safeNum(vehiclesCount, 0), 0),
+    lastSyncedBy: clipStr(actorLabel || currentUser.email || 'developer', 160),
+  };
+  if (!existingMetaSnap.exists()) {
+    batch.set(metaRef, {
+      meta_id: 'sync_state',
+      ...metaMutable,
+      ownerUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    batch.update(metaRef, {
+      ...metaMutable,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  try {
+    await batch.commit();
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `portal_users/${userId}`);
+  }
 }
 
 function stripFirestoreFields<T>(docData: Record<string, unknown>): T {

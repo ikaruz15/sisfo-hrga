@@ -35,6 +35,8 @@ interface SettingsViewProps {
   auditLogs: AuditLogRecord[];
   loginHistory?: LoginHistoryItem[];
   activeRole: UserRole;
+  firebaseCloudEmail?: string | null;
+  onConnectGoogleAdmin?: () => Promise<void>;
   onAddUser: (payload: {
     username: string;
     email: string;
@@ -73,6 +75,8 @@ export function SettingsView({
   auditLogs,
   loginHistory = [],
   activeRole,
+  firebaseCloudEmail = null,
+  onConnectGoogleAdmin,
   onAddUser,
   onUpdateUser,
   onAddReference,
@@ -241,6 +245,38 @@ export function SettingsView({
 
       {tab === 'rbac' && (
         <div className="space-y-5">
+          {isDeveloper && (
+            <div
+              className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                firebaseCloudEmail
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                  : 'bg-amber-50 border-amber-200 text-amber-950'
+              }`}
+            >
+              <div className="text-xs space-y-0.5">
+                <div className="font-semibold text-sm">
+                  {firebaseCloudEmail
+                    ? `Cloud Database Aktif (${firebaseCloudEmail})`
+                    : 'Mode Lokal Server — Hubungkan Google Admin untuk Persistensi Cloud Permanen'}
+                </div>
+                <p className={firebaseCloudEmail ? 'text-emerald-900' : 'text-amber-900'}>
+                  {firebaseCloudEmail
+                    ? 'Setiap pembuatan akun baru atau reset password langsung menyimpan salted scrypt hash ke Firestore secara real-time dan ikut dipulihkan saat server restart.'
+                    : 'Saat ini aplikasi berjalan di paket gratis (Starter Tier). Hubungkan akun Google Admin sebelum menambah/mereset password agar password hash tersimpan permanen di Firestore.'}
+                </p>
+              </div>
+              {!firebaseCloudEmail && onConnectGoogleAdmin && (
+                <button
+                  type="button"
+                  onClick={() => void onConnectGoogleAdmin()}
+                  className="min-h-[38px] px-4 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg whitespace-nowrap shrink-0"
+                >
+                  Hubungkan Google Admin
+                </button>
+              )}
+            </div>
+          )}
+
           {isDeveloper && (
             <form onSubmit={handleCreateUser} className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
               <div>

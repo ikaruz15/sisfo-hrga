@@ -1,16 +1,19 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Archive,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Download,
   Edit3,
   Eye,
+  FileSpreadsheet,
   KeyRound,
   Plus,
   Search,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import type {
@@ -29,6 +32,13 @@ import type {
   VehicleMaster,
 } from '../types/fleet';
 import { OFFICIAL_PLACEMENT_LOCATIONS } from '../data/seedData';
+import {
+  buildVehicleCsvTemplate,
+  parseVehicleImportFile,
+  parseVehicleImportPastedText,
+  type ParsedVehicleImportResult,
+  type ParsedVehicleImportRow,
+} from '../utils/fleetImportParser';
 import { formatDateId, formatNumberId, formatRupiah, getSpareKeyTextClass, isMissingSpareKey } from '../utils/formatters';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -43,6 +53,10 @@ interface FleetViewProps {
   onDeleteVehicle?: (vehicleId: string) => Promise<void>;
   onPurgeDummyData?: () => Promise<void>;
   onAddLocation?: (nilai: string) => Promise<void>;
+  onImportVehicles?: (
+    vehicles: ParsedVehicleImportRow[],
+    mode: 'upsert' | 'skip_existing'
+  ) => Promise<{ insertedCount: number; updatedCount: number; skippedCount: number } | null>;
   onFetchVehicleDetail: (vehicleId: string) => Promise<{
     vehicle: VehicleMaster;
     inspections: ActualInspection[];
@@ -75,17 +89,28 @@ export function FleetView({
   onDeleteVehicle,
   onPurgeDummyData,
   onAddLocation,
+  onImportVehicles,
   onFetchVehicleDetail,
 }: FleetViewProps) {
   const [search, setSearch] = useState('');
   const [keyFilter, setKeyFilter] = useState<SpareKeyStatus | 'ALL'>(initialKeyFilter);
   const [opFilter, setOpFilter] = useState<OperationalStatus | 'ALL'>('ALL');
   const [page, setPage] = useState(1);
-  const pageSize = 8;
+  const pageSize = 10;
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingUnit, setEditingUnit] = useState<VehicleMaster | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [importTab, setImportTab] = useState<'file' | 'paste'>('file');
+  const [importMode, setImportMode] = useState<'upsert' | 'skip_existing'>('upsert');
+  const [importFileName, setImportFileName] = useState('');
+  const [importPasteText, setImportPasteText] = useState('');
+  const [importParsed, setImportParsed] = useState<ParsedVehicleImportResult | null>(null);
+  const [importError, setImportError] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
 
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailData, setDetailData] = useState<Awaited<ReturnType<FleetViewProps['onFetchVehicleDetail']>> | null>(null);
@@ -133,10 +158,14 @@ export function FleetView({
     const q = search.toLowerCase();
     return (
       v.vehicle_id.toLowerCase().includes(q) ||
+      v.kode_aset.toLowerCase().includes(q) ||
       v.nomor_polisi.toLowerCase().includes(q) ||
+      String(v.nopol_lama || '').toLowerCase().includes(q) ||
+      String(v.nama_pt || '').toLowerCase().includes(q) ||
       v.merk_tipe.toLowerCase().includes(q) ||
       v.pic_nama.toLowerCase().includes(q) ||
-      v.lokasi_penempatan.toLowerCase().includes(q)
+      v.lokasi_penempatan.toLowerCase().includes(q) ||
+      String(v.vendor_karoseri || '').toLowerCase().includes(q)
     );
   });
 
@@ -245,6 +274,82 @@ export function FleetView({
     }
   };
 
+  const resetImportModal = () => {
+    setImportOpen(true);
+    setImportTab('file');
+    setImportMode('upsert');
+    setImportFileName('');
+    setImportPasteText('');
+    setImportParsed(null);
+    setImportError('');
+    setDragActive(false);
+  };
+
+  const handleImportFileObj = async (file: File | null | undefined) => {
+    if (!file) return;
+    setImportError('');
+    setImportFileName(file.name);
+    try {
+      const result = await parseVehicleImportFile(file);
+      if (result.rows.length === 0) {
+        setImportParsed(null);
+        setImportError(
+          'Tidak ditemukan baris kendaraan valid. Pastikan file memiliki kolom "Nopol Aktif" (atau "nomor_polisi") dan "Jenis / Merk Kendaraan".'
+        );
+        return;
+      }
+      setImportParsed(result);
+    } catch (err: any) {
+      setImportParsed(null);
+      setImportError(err?.message || 'Gagal membaca file. Gunakan format CSV, Excel (.xlsx), TSV, atau JSON.');
+    }
+  };
+
+  const handleImportFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    void handleImportFileObj(file);
+  };
+
+  const handleImportDrop = (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    const file = e.dataTransfer.files?.[0];
+    void handleImportFileObj(file);
+  };
+
+  const handleDownloadCsvTemplate = () => {
+    const csv = buildVehicleCsvTemplate();
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Template_Master_Kendaraan_GA.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCommitImport = async () => {
+    if (!onImportVehicles || !importParsed || importParsed.rows.length === 0) return;
+    setImporting(true);
+    setImportError('');
+    try {
+      const res = await onImportVehicles(importParsed.rows, importMode);
+      if (res) {
+        setImportOpen(false);
+        setImportParsed(null);
+        setImportFileName('');
+        setImportPasteText('');
+      }
+    } catch (err: any) {
+      setImportError(err?.message || 'Gagal mengimpor data ke server.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Toolbar: Search, Filters & Primary CTA */}
@@ -264,7 +369,7 @@ export function FleetView({
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={opFilter}
               onChange={(e) => {
@@ -291,6 +396,17 @@ export function FleetView({
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Hapus {dummySeedCount} Data Dummy</span>
+              </button>
+            )}
+
+            {canManageMaster && onImportVehicles && (
+              <button
+                type="button"
+                onClick={resetImportModal}
+                className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-sm font-medium rounded-lg flex items-center gap-2 whitespace-nowrap shrink-0"
+              >
+                <Upload className="w-4 h-4 text-emerald-700" />
+                <span>Impor File (CSV / Excel)</span>
               </button>
             )}
 
@@ -363,12 +479,16 @@ export function FleetView({
                         <div className="font-mono font-semibold text-slate-900 tabular-nums">
                           {unit.nomor_polisi}
                         </div>
-                        <div className="font-mono text-xs text-slate-500 tabular-nums">{unit.vehicle_id}</div>
+                        <div className="font-mono text-xs text-slate-500 tabular-nums">
+                          {unit.vehicle_id}
+                          {unit.nopol_lama ? ` · ex ${unit.nopol_lama}` : ''}
+                        </div>
                       </td>
                       <td className="py-3 px-4 align-top">
                         <div className="font-medium text-slate-900">{unit.merk_tipe}</div>
                         <div className="text-xs text-slate-500 mt-0.5">
                           {unit.lokasi_penempatan} · {unit.status_operasional}
+                          {unit.nama_pt ? ` · ${unit.nama_pt}` : ''}
                         </div>
                       </td>
                       <td className="py-3 px-4 align-top">
@@ -844,14 +964,20 @@ export function FleetView({
                   <div>
                     <div className="font-mono text-xs text-slate-500 tabular-nums">
                       {detailData.vehicle.vehicle_id} · {detailData.vehicle.kode_aset} · {detailData.vehicle.nama_pt || 'PT GII'}
+                      {detailData.vehicle.nopol_lama ? ` · Nopol Lama: ${detailData.vehicle.nopol_lama}` : ''}
                     </div>
                     <h3 className="font-display text-xl font-bold text-slate-900 mt-1">
                       {detailData.vehicle.nomor_polisi} — {detailData.vehicle.merk_tipe}
                     </h3>
                     <div className="mt-1 text-xs text-slate-500">
                       {detailData.vehicle.lokasi_penempatan} · PIC: {detailData.vehicle.pic_nama} ({detailData.vehicle.pic_jabatan}) · BPKB: {detailData.vehicle.posisi_bpkb || '-'}
-                      {detailData.vehicle.vendor_karoseri ? ` · Karoseri: ${detailData.vehicle.vendor_karoseri}` : ''}
+                      {detailData.vehicle.vendor_karoseri && detailData.vehicle.vendor_karoseri !== '-' ? ` · Karoseri/Ket: ${detailData.vehicle.vendor_karoseri}` : ''}
                     </div>
+                    {(detailData.vehicle.no_rangka || detailData.vehicle.no_mesin) && (
+                      <div className="mt-1 font-mono text-[11px] text-slate-500 tabular-nums">
+                        Rangka: {detailData.vehicle.no_rangka || '-'} · Mesin: {detailData.vehicle.no_mesin || '-'}
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -1117,6 +1243,219 @@ export function FleetView({
           setDeleteTarget(null);
         }}
       />
+
+      {/* Bulk File Import Modal (CSV / Excel / TSV / JSON / Paste) */}
+      {importOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-3xl bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl p-6 max-h-[92vh] overflow-y-auto space-y-4">
+            <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="font-display text-base font-semibold text-slate-900 flex items-center gap-2">
+                  <FileSpreadsheet className="w-5 h-5 text-emerald-700" />
+                  <span>Impor Data Armada dari File (CSV / Excel / Google Sheets)</span>
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Mendukung file .csv, .xlsx (Excel), .tsv, .txt, .json, atau tempel tabel langsung dari Excel / Spreadsheet.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportOpen(false)}
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex p-1 bg-slate-100 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setImportTab('file')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md ${
+                    importTab === 'file' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  Unggah File (.csv / .xlsx)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportTab('paste')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md ${
+                    importTab === 'paste' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                  }`}
+                >
+                  Tempel Tabel Excel / Sheets
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleDownloadCsvTemplate}
+                className="min-h-[38px] px-3 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Unduh Template CSV</span>
+              </button>
+            </div>
+
+            {importTab === 'file' ? (
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragActive(true);
+                }}
+                onDragLeave={() => setDragActive(false)}
+                onDrop={handleImportDrop}
+                className={`block border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${
+                  dragActive
+                    ? 'border-blue-600 bg-blue-50/70'
+                    : 'border-slate-300 bg-slate-50 hover:border-slate-400'
+                }`}
+              >
+                <input
+                  type="file"
+                  accept=".csv,.xlsx,.tsv,.txt,.json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/json"
+                  onChange={handleImportFileChange}
+                  className="hidden"
+                />
+                <Upload className="w-7 h-7 text-slate-500 mx-auto mb-2" />
+                <div className="text-sm font-medium text-slate-800">
+                  {importFileName ? `File terpilih: ${importFileName}` : 'Klik untuk memilih file atau tarik & lepas file di sini'}
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  Format didukung: .csv, .xlsx (Excel), .tsv, .txt, .json (maks. 500 unit per unggah)
+                </div>
+              </label>
+            ) : (
+              <div className="space-y-2">
+                <textarea
+                  rows={6}
+                  value={importPasteText}
+                  onChange={(e) => setImportPasteText(e.target.value)}
+                  placeholder="Salin baris beserta header kolom dari Excel atau Google Sheets lalu tempel di sini (Ctrl+V)..."
+                  className="w-full p-3 text-xs font-mono border border-slate-200 rounded-lg bg-slate-50 focus:bg-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportError('');
+                    const parsed = parseVehicleImportPastedText(importPasteText);
+                    if (parsed.rows.length === 0) {
+                      setImportParsed(null);
+                      setImportError('Tidak ada baris valid terdeteksi. Pastikan baris pertama berisi nama kolom (seperti ID Unit, Nopol Aktif, Merk).');
+                    } else {
+                      setImportParsed(parsed);
+                    }
+                  }}
+                  className="min-h-[40px] px-4 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-lg"
+                >
+                  Proses &amp; Pratinjau Data
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs">
+              <span className="font-medium text-slate-700">Jika ID Unit / Nopol sudah ada di database:</span>
+              <div className="flex items-center gap-3">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="importMode"
+                    checked={importMode === 'upsert'}
+                    onChange={() => setImportMode('upsert')}
+                  />
+                  <span>Perbarui data master (Upsert)</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="importMode"
+                    checked={importMode === 'skip_existing'}
+                    onChange={() => setImportMode('skip_existing')}
+                  />
+                  <span>Lewati duplikat</span>
+                </label>
+              </div>
+            </div>
+
+            {importError && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800">
+                {importError}
+              </div>
+            )}
+
+            {importParsed && (
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-emerald-800">
+                    Siap impor {importParsed.rows.length} unit kendaraan ({importParsed.sourceFormat})
+                  </span>
+                  {importParsed.skippedRows.length > 0 && (
+                    <span className="text-amber-700">
+                      {importParsed.skippedRows.length} baris dilewati (kosong/tanpa nopol)
+                    </span>
+                  )}
+                </div>
+
+                <div className="border border-slate-200 rounded-lg overflow-x-auto max-h-60 overflow-y-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 sticky top-0">
+                      <tr>
+                        <th className="py-2 px-3">ID Unit</th>
+                        <th className="py-2 px-3">Nopol</th>
+                        <th className="py-2 px-3">Merk &amp; Tipe</th>
+                        <th className="py-2 px-3">Pemilik / PT</th>
+                        <th className="py-2 px-3">Lokasi / Dapur</th>
+                        <th className="py-2 px-3">PIC</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {importParsed.rows.slice(0, 60).map((r) => (
+                        <tr key={`${r.rowNumber}-${r.nomor_polisi}`}>
+                          <td className="py-1.5 px-3 font-mono text-slate-600">{r.vehicle_id || '(otomatis)'}</td>
+                          <td className="py-1.5 px-3 font-mono font-semibold text-slate-900">{r.nomor_polisi}</td>
+                          <td className="py-1.5 px-3 text-slate-800">{r.merk_tipe}</td>
+                          <td className="py-1.5 px-3 text-slate-600">{r.nama_pt}</td>
+                          <td className="py-1.5 px-3 text-slate-700">{r.lokasi_penempatan}</td>
+                          <td className="py-1.5 px-3 text-slate-600">{r.pic_nama}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {importParsed.rows.length > 60 && (
+                  <div className="text-[11px] text-slate-500">
+                    Menampilkan 60 baris pertama dari total {importParsed.rows.length} unit yang akan diimpor.
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="pt-3 flex justify-end gap-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setImportOpen(false)}
+                className="min-h-[44px] px-4 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={importing || !importParsed || importParsed.rows.length === 0}
+                onClick={handleCommitImport}
+                className="min-h-[44px] px-5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg disabled:opacity-50"
+              >
+                {importing
+                  ? 'Mengimpor ke Database...'
+                  : importParsed
+                  ? `Simpan ${importParsed.rows.length} Unit ke Database`
+                  : 'Simpan ke Database'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={purgeDummyOpen}

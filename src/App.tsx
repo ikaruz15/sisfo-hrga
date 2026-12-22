@@ -18,6 +18,7 @@ import {
   isFirebaseCloudAuthorized,
   loadPortalFromFirestore,
   syncPortalSnapshotToFirestore,
+  syncSingleUserCredentialToFirestore,
 } from './services/firestoreSync';
 import {
   getAccessToken,
@@ -73,9 +74,9 @@ export default function App() {
   });
   const [autoSyncSheets, setAutoSyncSheets] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('fleet_hrga_auto_sync') === 'true';
+      return localStorage.getItem('fleet_hrga_auto_sync') !== 'false';
     } catch {
-      return false;
+      return true;
     }
   });
   const [syncStatus, setSyncStatus] = useState<PortalSyncStatusInfo | null>(null);
@@ -85,6 +86,9 @@ export default function App() {
   syncStatusRef.current = syncStatus;
   const syncInFlightRef = useRef(false);
   const cloudSyncInFlightRef = useRef(false);
+  const cloudSyncQueuedRef = useRef(false);
+  const sheetSyncQueuedRef = useRef(false);
+  const bgSyncTimerRef = useRef<number | null>(null);
   const autoRestoredBootRef = useRef(false);
   const autoBootSignInAttemptedRef = useRef(false);
   const manualLogoutRef = useRef(false);
@@ -349,7 +353,7 @@ export default function App() {
     const [statusRes, boot, veh, insp, ops, leg, setRes, hrCaseRes] = await Promise.all([
       authedFetch('/api/portal/sync-status'),
       authedFetch('/api/portal/bootstrap'),
-      authedFetch('/api/vehicles?pageSize=100'),
+      authedFetch('/api/vehicles?pageSize=500'),
       authedFetch('/api/inspections'),
       authedFetch('/api/operations'),
       authedFetch('/api/legalities'),
@@ -393,7 +397,11 @@ export default function App() {
   const runCloudDatabaseSync = useCallback(
     async (reason: 'manual' | 'auto', opts?: { overrideToken?: string }) => {
       const token = opts?.overrideToken || authToken;
-      if (!token || !isFirebaseCloudAuthorized() || cloudSyncInFlightRef.current) return;
+      if (!token || !isFirebaseCloudAuthorized()) return;
+      if (cloudSyncInFlightRef.current) {
+        cloudSyncQueuedRef.current = true;
+        return;
+      }
       if (reason === 'auto' && syncStatusRef.current?.isFreshServerBoot) return;
 
       cloudSyncInFlightRef.current = true;
@@ -430,6 +438,12 @@ export default function App() {
       } finally {
         cloudSyncInFlightRef.current = false;
         setCloudSyncBusy(false);
+        if (cloudSyncQueuedRef.current) {
+          cloudSyncQueuedRef.current = false;
+          window.setTimeout(() => {
+            void runCloudDatabaseSync('auto', { overrideToken: token });
+          }, 400);
+        }
       }
     },
     [authToken, authUser?.username, fetchFullPortalSnapshot, firebaseCloudEmail, markCloudSyncedOnServer, notify]
@@ -443,7 +457,11 @@ export default function App() {
       const token = opts?.overrideToken || authToken;
       const sheetId = (opts?.sheetIdOverride ?? newSpreadsheetId).trim();
       const sheetUrl = opts?.sheetUrlOverride ?? newSpreadsheetUrl;
-      if (!token || !sheetId || !getAccessToken() || syncInFlightRef.current) return;
+      if (!token || !sheetId || !getAccessToken()) return;
+      if (syncInFlightRef.current) {
+        sheetSyncQueuedRef.current = true;
+        return;
+      }
       if (reason === 'auto' && syncStatusRef.current?.isFreshServerBoot) return;
 
       syncInFlightRef.current = true;
@@ -467,10 +485,62 @@ export default function App() {
       } finally {
         syncInFlightRef.current = false;
         setSyncBusy(false);
+        if (sheetSyncQueuedRef.current) {
+          sheetSyncQueuedRef.current = false;
+          window.setTimeout(() => {
+            void runDeveloperSheetSync('auto', {
+              overrideToken: token,
+              sheetIdOverride: sheetId,
+              sheetUrlOverride: sheetUrl,
+            });
+          }, 400);
+        }
       }
     },
     [authToken, fetchFullPortalSnapshot, markSheetSyncedOnServer, newSpreadsheetId, newSpreadsheetUrl, notify]
   );
+
+  const scheduleBackgroundSync = useCallback(
+    (opts?: {
+      immediate?: boolean;
+      overrideToken?: string;
+      sheetIdOverride?: string;
+      sheetUrlOverride?: string;
+    }) => {
+      if (bgSyncTimerRef.current !== null) {
+        window.clearTimeout(bgSyncTimerRef.current);
+        bgSyncTimerRef.current = null;
+      }
+      const flush = () => {
+        bgSyncTimerRef.current = null;
+        if (isFirebaseCloudAuthorized()) {
+          void runCloudDatabaseSync('auto', { overrideToken: opts?.overrideToken });
+        }
+        const sheetId = (opts?.sheetIdOverride ?? newSpreadsheetId).trim();
+        if (autoSyncSheets && sheetId && getAccessToken()) {
+          void runDeveloperSheetSync('auto', {
+            overrideToken: opts?.overrideToken,
+            sheetIdOverride: sheetId,
+            sheetUrlOverride: opts?.sheetUrlOverride ?? newSpreadsheetUrl,
+          });
+        }
+      };
+      if (opts?.immediate) {
+        flush();
+      } else {
+        bgSyncTimerRef.current = window.setTimeout(flush, 1200);
+      }
+    },
+    [autoSyncSheets, newSpreadsheetId, newSpreadsheetUrl, runCloudDatabaseSync, runDeveloperSheetSync]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (bgSyncTimerRef.current !== null) {
+        window.clearTimeout(bgSyncTimerRef.current);
+      }
+    };
+  }, []);
 
   const loadAllPortalData = useCallback(
     async (overrideUser?: AuthenticatedUser, overrideToken?: string, syncAfterLoad = false) => {
@@ -522,7 +592,7 @@ export default function App() {
         } else {
           const [boot, veh, insp, ops, leg, setRes, syncRes, hrCaseRes] = await Promise.all([
             authedFetch('/api/portal/bootstrap'),
-            authedFetch('/api/vehicles?pageSize=100'),
+            authedFetch('/api/vehicles?pageSize=500'),
             authedFetch('/api/inspections'),
             authedFetch('/api/operations'),
             authedFetch('/api/legalities'),
@@ -556,6 +626,7 @@ export default function App() {
             }
           }
           if (syncRes) {
+            syncStatusRef.current = syncRes;
             setSyncStatus(syncRes);
           }
           if (Array.isArray(setRes.loginHistory)) {
@@ -587,16 +658,11 @@ export default function App() {
         }
 
         if (user.role === 'DEVELOPER' && syncAfterLoad) {
-          if (isFirebaseCloudAuthorized() && !cloudSyncInFlightRef.current) {
-            void runCloudDatabaseSync('auto', { overrideToken: token });
-          }
-          if (autoSyncSheets && activeTargetId && getAccessToken() && !syncInFlightRef.current) {
-            void runDeveloperSheetSync('auto', {
-              overrideToken: token,
-              sheetIdOverride: activeTargetId,
-              sheetUrlOverride: activeTargetUrl,
-            });
-          }
+          scheduleBackgroundSync({
+            overrideToken: token,
+            sheetIdOverride: activeTargetId,
+            sheetUrlOverride: activeTargetUrl,
+          });
         }
       } catch (err: any) {
         notify('error', err.message || 'Gagal memuat data portal.');
@@ -604,7 +670,7 @@ export default function App() {
         setLoading(false);
       }
     },
-    [authToken, authUser, autoSyncSheets, newSpreadsheetId, newSpreadsheetUrl, notify, runCloudDatabaseSync, runDeveloperSheetSync]
+    [authToken, authUser, newSpreadsheetId, newSpreadsheetUrl, notify, scheduleBackgroundSync]
   );
 
   const runCloudDatabaseRestore = useCallback(
@@ -892,6 +958,21 @@ export default function App() {
       setAuthUser(json.user);
       setActiveModule('dashboard');
       await loadAllPortalData(json.user, json.token);
+      if (isFirebaseCloudAuthorized()) {
+        try {
+          const credRes = await fetch(apiUrl('/api/portal/cloud-credentials'), {
+            headers: { Authorization: `Bearer ${json.token}` },
+          }).then((r) => (r.ok ? r.json() : { credentials: {} }));
+          await syncSingleUserCredentialToFirestore(
+            { ...json.user, is_active: true, updated_at: new Date().toISOString(), has_password: true },
+            credRes?.credentials?.[json.user.user_id],
+            portalStateRef.current.vehicles.length,
+            json.user.username
+          );
+        } catch {
+          // Will also retry via background sync
+        }
+      }
       notify('success', `Akun Developer @${json.user.username} berhasil diaktivasi.`);
     } catch (err: any) {
       setAuthError(err.message || 'Aktivasi gagal.');
@@ -1372,6 +1453,23 @@ export default function App() {
                   throw err;
                 }
               }}
+              onImportVehicles={async (vehicles, mode) => {
+                try {
+                  const res = await apiFetch('/api/vehicles/import', {
+                    method: 'POST',
+                    body: JSON.stringify({ vehicles, mode }),
+                  });
+                  await loadAllPortalData(undefined, undefined, true);
+                  notify(
+                    'success',
+                    `Impor selesai: ${res.insertedCount} unit baru, ${res.updatedCount} diperbarui, ${res.skippedCount} dilewati.`
+                  );
+                  return res;
+                } catch (err: any) {
+                  notify('error', err.message);
+                  throw err;
+                }
+              }}
               onFetchVehicleDetail={(vehicleId) => apiFetch(`/api/vehicles/${vehicleId}/detail`)}
             />
           )}
@@ -1572,20 +1670,60 @@ export default function App() {
               auditLogs={portalState.auditLogs}
               loginHistory={loginHistory}
               activeRole={activeRole}
+              firebaseCloudEmail={firebaseCloudEmail}
+              onConnectGoogleAdmin={handleGoogleLogin}
               onAddUser={async (payload) => {
                 try {
-                  await apiFetch('/api/settings/users', { method: 'POST', body: JSON.stringify(payload) });
+                  const createdUser = await apiFetch('/api/settings/users', { method: 'POST', body: JSON.stringify(payload) });
+                  let syncedToCloud = false;
+                  if (isFirebaseCloudAuthorized() && authToken) {
+                    const credRes = await fetch(apiUrl('/api/portal/cloud-credentials'), {
+                      headers: { Authorization: `Bearer ${authToken}` },
+                    })
+                      .then((r) => (r.ok ? r.json() : { credentials: {} }))
+                      .catch(() => ({ credentials: {} }));
+                    syncedToCloud = await syncSingleUserCredentialToFirestore(
+                      createdUser,
+                      credRes?.credentials?.[createdUser.user_id],
+                      portalStateRef.current.vehicles.length,
+                      authUser.username
+                    );
+                  }
                   await loadAllPortalData(undefined, undefined, true);
-                  notify('success', `Akun @${payload.username} (${payload.role}) berhasil ditambahkan.`);
+                  notify(
+                    'success',
+                    syncedToCloud
+                      ? `Akun @${payload.username} (${payload.role}) & password hash tersimpan permanen ke Cloud Database.`
+                      : `Akun @${payload.username} (${payload.role}) disimpan di server. Hubungkan Google Admin agar password ikut tersimpan ke Cloud Database.`
+                  );
                 } catch (err: any) {
                   notify('error', err.message);
                 }
               }}
               onUpdateUser={async (id, payload) => {
                 try {
-                  await apiFetch(`/api/settings/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+                  const updatedUser = await apiFetch(`/api/settings/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+                  let syncedToCloud = false;
+                  if (isFirebaseCloudAuthorized() && authToken) {
+                    const credRes = await fetch(apiUrl('/api/portal/cloud-credentials'), {
+                      headers: { Authorization: `Bearer ${authToken}` },
+                    })
+                      .then((r) => (r.ok ? r.json() : { credentials: {} }))
+                      .catch(() => ({ credentials: {} }));
+                    syncedToCloud = await syncSingleUserCredentialToFirestore(
+                      updatedUser,
+                      credRes?.credentials?.[updatedUser.user_id],
+                      portalStateRef.current.vehicles.length,
+                      authUser.username
+                    );
+                  }
                   await loadAllPortalData(undefined, undefined, true);
-                  notify('success', 'Pengaturan akun & password diperbarui.');
+                  notify(
+                    'success',
+                    syncedToCloud
+                      ? `Akun @${updatedUser.username} & password hash tersinkron permanen ke Cloud Database.`
+                      : 'Pengaturan akun & password diperbarui di server. Hubungkan Google Admin agar tersimpan ke Cloud Database.'
+                  );
                 } catch (err: any) {
                   notify('error', err.message);
                 }

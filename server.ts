@@ -47,6 +47,9 @@ const GAS_BRIDGE_SECRET = String(process.env.GAS_BRIDGE_SECRET || '').trim();
 let hasBeenHydrated = false;
 let gasSyncInFlight = false;
 let gasSyncQueued = false;
+let gasPushTimer: ReturnType<typeof setTimeout> | null = null;
+let bootRestorePromise: Promise<void> | null = null;
+let lastForcedGasPullAt = 0;
 
 const AUTHORIZED_CLOUD_ADMIN_EMAIL = 'idris.admkantor@gmail.com';
 const SCRYPT_HASH_REGEX = /^[a-f0-9]{32}:[a-f0-9]{128}$/;
@@ -492,7 +495,12 @@ const authStore: AuthStore = loadAuthStore();
 const syncState: PortalSyncState = loadSyncState();
 const loginHistory: LoginHistoryEntry[] = loadLoginHistory();
 
-function applyHydratedSnapshot(payload: Partial<PortalDatabaseState>, preserveMissingArrays = true): void {
+function applyHydratedSnapshot(
+  payload: Partial<PortalDatabaseState>,
+  preserveMissingArrays = true,
+  extraCredentials?: Record<string, string>,
+  extraDeveloperClaimed?: boolean
+): void {
   if (Array.isArray(payload.vehicles)) db.vehicles = payload.vehicles;
   if (Array.isArray(payload.inspections)) db.inspections = payload.inspections;
   if (Array.isArray(payload.keyHistory)) db.keyHistory = payload.keyHistory;
@@ -521,9 +529,10 @@ function applyHydratedSnapshot(payload: Partial<PortalDatabaseState>, preserveMi
   if (Array.isArray(payload.configs) && (payload.configs.length > 0 || !preserveMissingArrays)) {
     db.configs = payload.configs;
   }
+  let restoredAnyHash = false;
+  let restoredDevClaim = Boolean(extraDeveloperClaimed);
+
   if (Array.isArray(payload.users) && payload.users.length > 0) {
-    let restoredAnyHash = false;
-    let restoredDevClaim = false;
     db.users = payload.users
       .filter((u: any) => sanitize(u.user_id) && sanitize(u.role))
       .map((u: any) => {
@@ -548,12 +557,29 @@ function applyHydratedSnapshot(payload: Partial<PortalDatabaseState>, preserveMi
           updated_at: sanitize(u.updated_at) || new Date().toISOString(),
         };
       });
-    if (restoredDevClaim) {
-      authStore.developerClaimed = true;
+  }
+
+  const candidateCreds = extraCredentials && typeof extraCredentials === 'object' ? extraCredentials : undefined;
+  if (candidateCreds) {
+    for (const [rawUid, rawHashVal] of Object.entries(candidateCreds)) {
+      const cleanUid = sanitize(rawUid);
+      const cleanHash = typeof rawHashVal === 'string' ? rawHashVal.trim() : '';
+      if (cleanUid && SCRYPT_HASH_REGEX.test(cleanHash)) {
+        authStore.credentials[cleanUid] = cleanHash;
+        restoredAnyHash = true;
+        const matchedUser = db.users.find((u) => u.user_id === cleanUid);
+        if (matchedUser?.role === 'DEVELOPER') {
+          restoredDevClaim = true;
+        }
+      }
     }
-    if (restoredAnyHash || restoredDevClaim) {
-      saveAuthStore();
-    }
+  }
+
+  if (restoredDevClaim) {
+    authStore.developerClaimed = true;
+  }
+  if (restoredAnyHash || restoredDevClaim) {
+    saveAuthStore();
   }
   hasBeenHydrated = true;
 }
@@ -573,6 +599,8 @@ async function pushSnapshotToGasBridge(): Promise<void> {
         action: 'syncSnapshot',
         secret: GAS_BRIDGE_SECRET || undefined,
         data: db,
+        credentials: authStore.credentials,
+        developerClaimed: authStore.developerClaimed,
       }),
     });
     if (res.ok) {
@@ -595,30 +623,64 @@ async function pushSnapshotToGasBridge(): Promise<void> {
   }
 }
 
-async function pullFromGasBridgeOnBoot(): Promise<void> {
-  if (SERVER_LOADED_FROM_DISK || !GAS_WEBAPP_URL || !GAS_WEBAPP_URL.startsWith('https://')) return;
+function scheduleGasBridgePush(immediate = false): void {
+  if (!GAS_WEBAPP_URL || !GAS_WEBAPP_URL.startsWith('https://')) return;
+  if (gasPushTimer) {
+    clearTimeout(gasPushTimer);
+    gasPushTimer = null;
+  }
+  if (immediate) {
+    void pushSnapshotToGasBridge();
+    return;
+  }
+  gasPushTimer = setTimeout(() => {
+    gasPushTimer = null;
+    void pushSnapshotToGasBridge();
+  }, 1500);
+}
+
+async function pullFromGasBridgeOnBoot(force = false): Promise<boolean> {
+  if (!GAS_WEBAPP_URL || !GAS_WEBAPP_URL.startsWith('https://')) return false;
+  if (!force && SERVER_LOADED_FROM_DISK) return false;
+  if (force) {
+    const now = Date.now();
+    if (now - lastForcedGasPullAt < 5000) return false;
+    lastForcedGasPullAt = now;
+  }
   try {
     const res = await fetch(GAS_WEBAPP_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(5000),
       body: JSON.stringify({
         action: 'pullSnapshot',
         secret: GAS_BRIDGE_SECRET || undefined,
       }),
     });
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const json: any = await res.json().catch(() => null);
     if (json?.ok && json.data) {
-      applyHydratedSnapshot(json.data);
+      applyHydratedSnapshot(json.data, true, json.credentials, Boolean(json.developerClaimed));
       savePortalDb(true);
       console.log(`Portal DB otomatis dipulihkan dari GAS Web App (${db.vehicles.length} unit).`);
+      return true;
     }
+    return false;
   } catch (err) {
     console.error('Gagal memulihkan snapshot awal dari GAS Web App:', err);
+    return false;
   }
 }
 
-function savePortalDb(skipBridgePush = false): void {
+async function ensureBootRestored(): Promise<void> {
+  if (!bootRestorePromise) return;
+  await Promise.race([
+    bootRestorePromise,
+    new Promise<void>((resolve) => setTimeout(resolve, 3500)),
+  ]);
+}
+
+function savePortalDb(skipBridgePush = false, immediateBridge = false): void {
   try {
     ensureDataDir();
     fs.writeFileSync(DB_FILE_PATH, JSON.stringify(db, null, 2), 'utf8');
@@ -626,7 +688,7 @@ function savePortalDb(skipBridgePush = false): void {
     console.error('Gagal menyimpan portal-db.json:', err);
   }
   if (!skipBridgePush && GAS_WEBAPP_URL) {
-    void pushSnapshotToGasBridge();
+    scheduleGasBridgePush(immediateBridge);
   }
 }
 
@@ -1252,7 +1314,8 @@ async function startServer() {
   app.get('/api/branding/favicon', serveFavicon);
   app.get('/favicon.ico', serveFavicon);
 
-  app.get('/api/auth/status', (req, res) => {
+  app.get('/api/auth/status', async (req, res) => {
+    await ensureBootRestored();
     const waDigits = normalizeWhatsappDigits(
       db.configs.find((c) => c.config_key === 'HRGA_WHATSAPP_NUMBER')?.config_value || ''
     );
@@ -1318,12 +1381,11 @@ async function startServer() {
     authStore.credentials[devUser.user_id] = hashPassword(password);
     authStore.developerClaimed = true;
     saveAuthStore();
-    savePortalDb();
 
     const token = signSessionToken(devUser);
     recordLoginHistory(devUser);
     appendAudit({ email: devUser.email, role: devUser.role }, 'CREATE', 'DB_User_Role', devUser.user_id, `Aktivasi awal akun Developer (${devUser.username})`);
-    savePortalDb();
+    savePortalDb(false, true);
 
     res.status(201).json({
       token,
@@ -1338,7 +1400,12 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
+    await ensureBootRestored();
+
+    if (needsDeveloperSetup() && GAS_WEBAPP_URL) {
+      await pullFromGasBridgeOnBoot(true);
+    }
     if (needsDeveloperSetup()) {
       res.status(409).json({ error: 'Akun Developer belum diaktivasi. Lengkapi formulir aktivasi awal terlebih dahulu.' });
       return;
@@ -1351,11 +1418,18 @@ async function startServer() {
       return;
     }
 
-    const user = db.users.find(
-      (u) =>
-        String(u.username || '').toLowerCase() === identifier ||
-        String(u.email || '').toLowerCase() === identifier
-    );
+    const findUserByIdentifier = () =>
+      db.users.find(
+        (u) =>
+          String(u.username || '').toLowerCase() === identifier ||
+          String(u.email || '').toLowerCase() === identifier
+      );
+
+    let user = findUserByIdentifier();
+    if (!user && GAS_WEBAPP_URL) {
+      await pullFromGasBridgeOnBoot(true);
+      user = findUserByIdentifier();
+    }
     if (!user) {
       res.status(401).json({ error: 'Username atau password tidak sesuai.' });
       return;
@@ -1367,8 +1441,14 @@ async function startServer() {
       return;
     }
 
-    const storedHash = authStore.credentials[user.user_id];
+    let storedHash = authStore.credentials[user.user_id];
     const envDevPass = String(process.env.DEVELOPER_PASSCODE || '').trim();
+    if (!storedHash && !(user.role === 'DEVELOPER' && envDevPass) && GAS_WEBAPP_URL) {
+      await pullFromGasBridgeOnBoot(true);
+      user = findUserByIdentifier() || user;
+      storedHash = authStore.credentials[user.user_id];
+    }
+
     let valid = false;
 
     if (storedHash) {
@@ -1378,9 +1458,12 @@ async function startServer() {
     }
 
     if (!valid) {
+      const freshBoot = getSyncStatusSnapshot().isFreshServerBoot;
       res.status(401).json({
         error: !storedHash && user.role !== 'DEVELOPER'
-          ? 'Akun ini belum diberi password oleh Developer. Hubungi Developer untuk menyetel password.'
+          ? freshBoot
+            ? 'Server baru menyala ulang dan data password belum dipulihkan dari Cloud Database. Minta Developer membuka portal dengan Google Admin (atau aktifkan GAS_WEBAPP_URL) lalu coba masuk ulang.'
+            : 'Akun ini belum diberi password oleh Developer. Hubungi Developer untuk menyetel password.'
           : 'Username atau password tidak sesuai.',
       });
       return;
@@ -1451,7 +1534,7 @@ async function startServer() {
           `Aktivasi & masuk cepat Developer via Google (${verified.email})`
         );
       }
-      savePortalDb();
+      savePortalDb(false, true);
 
       const token = signSessionToken(devUser);
       recordLoginHistory(devUser);
@@ -1670,7 +1753,7 @@ async function startServer() {
     const keyFilter = sanitize(req.query.keyStatus || 'ALL');
     const opFilter = sanitize(req.query.opStatus || 'ALL');
     const page = Math.max(Number(req.query.page || 1), 1);
-    const pageSize = Math.min(Math.max(Number(req.query.pageSize || 12), 1), 100);
+    const pageSize = Math.min(Math.max(Number(req.query.pageSize || 12), 1), 500);
 
     const filtered = db.vehicles.filter((v) => {
       if (v.is_archived) return false;
@@ -1679,10 +1762,14 @@ async function startServer() {
       if (!query) return true;
       return (
         v.vehicle_id.toLowerCase().includes(query) ||
+        v.kode_aset.toLowerCase().includes(query) ||
         v.nomor_polisi.toLowerCase().includes(query) ||
+        String(v.nopol_lama || '').toLowerCase().includes(query) ||
+        String(v.nama_pt || '').toLowerCase().includes(query) ||
         v.merk_tipe.toLowerCase().includes(query) ||
         v.pic_nama.toLowerCase().includes(query) ||
-        v.lokasi_penempatan.toLowerCase().includes(query)
+        v.lokasi_penempatan.toLowerCase().includes(query) ||
+        String(v.vendor_karoseri || '').toLowerCase().includes(query)
       );
     });
 
@@ -1771,6 +1858,206 @@ async function startServer() {
     appendAudit(ctx, 'CREATE', 'DB_Master_Kendaraan', newId, `Tambah kendaraan baru ${nopol} (${merkTipe})`);
     savePortalDb();
     res.status(201).json(newVehicle);
+  });
+
+  app.post('/api/vehicles/import', (req, res) => {
+    const ctx = requireRole(req, res, ['DEVELOPER', 'HRGA']);
+    if (!ctx) return;
+
+    const rawRows = Array.isArray(req.body?.vehicles) ? req.body.vehicles : [];
+    const mode = req.body?.mode === 'skip_existing' ? 'skip_existing' : 'upsert';
+    if (rawRows.length === 0) {
+      res.status(400).json({ error: 'Tidak ada data kendaraan yang dikirim untuk diimpor.' });
+      return;
+    }
+    if (rawRows.length > 500) {
+      res.status(400).json({ error: 'Maksimal 500 unit kendaraan per sekali unggah file.' });
+      return;
+    }
+
+    const validOpStatuses: VehicleMaster['status_operasional'][] = [
+      'Aktif',
+      'Standby Pool',
+      'Bengkel',
+      'Bermasalah',
+      'Cadangan',
+      'Nonaktif',
+    ];
+    const validKeyStatuses: SpareKeyStatus[] = [
+      'Tersedia',
+      'Tidak tersedia',
+      'Dalam proses pengadaan',
+      'Hilang',
+      'Belum diperiksa',
+    ];
+    const validStnkLocs: StnkLocation[] = ['Kantor', 'Manajemen', 'SPPI', 'Dibawa Unit', 'Tidak Diketahui'];
+
+    let maxVehSeq = db.vehicles.reduce((max, v) => {
+      const m = String(v.vehicle_id || '').match(/VH-2026-(\d+)/i);
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 0);
+    let maxAssetSeq = db.vehicles.reduce((max, v) => {
+      const m = String(v.kode_aset || '').match(/(?:AST-GA|GA)-(\d+)/i);
+      return m ? Math.max(max, Number(m[1])) : max;
+    }, 0);
+
+    const existingLocSet = new Set(
+      db.references.filter((r) => r.kategori === 'LOKASI_PENEMPATAN').map((r) => r.nilai.toLowerCase())
+    );
+
+    let insertedCount = 0;
+    let updatedCount = 0;
+    let skippedCount = 0;
+    const nowIso = new Date().toISOString();
+
+    for (const raw of rawRows) {
+      const nopol = sanitize(raw?.nomor_polisi).toUpperCase().slice(0, 32);
+      const merkTipe = sanitize(raw?.merk_tipe).slice(0, 160);
+      if (!nopol || !merkTipe) {
+        skippedCount++;
+        continue;
+      }
+
+      const normNopol = nopol.replace(/\s+/g, '');
+      const rawId = sanitize(raw?.vehicle_id).replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 64);
+
+      const existing = db.vehicles.find(
+        (v) =>
+          !v.is_archived &&
+          ((rawId && v.vehicle_id.toLowerCase() === rawId.toLowerCase()) ||
+            v.nomor_polisi.replace(/\s+/g, '') === normNopol)
+      );
+
+      const reqStatusOp = sanitize(raw?.status_operasional) as VehicleMaster['status_operasional'];
+      const statusOp: VehicleMaster['status_operasional'] = validOpStatuses.includes(reqStatusOp)
+        ? reqStatusOp
+        : 'Aktif';
+      const lokasiPenempatan = sanitize(raw?.lokasi_penempatan).slice(0, 120) || 'Sunbiz Porong';
+
+      if (lokasiPenempatan && !existingLocSet.has(lokasiPenempatan.toLowerCase())) {
+        existingLocSet.add(lokasiPenempatan.toLowerCase());
+        db.references.push({
+          ref_id: `REF-${String(db.references.length + 1).padStart(2, '0')}`,
+          kategori: 'LOKASI_PENEMPATAN',
+          nilai: lokasiPenempatan,
+          urutan: db.references.length + 1,
+          is_active: true,
+        });
+      }
+
+      if (existing) {
+        if (mode === 'skip_existing') {
+          skippedCount++;
+          continue;
+        }
+        existing.nomor_polisi = nopol;
+        if (raw?.kode_aset) existing.kode_aset = sanitize(raw.kode_aset).slice(0, 64);
+        if (raw?.nopol_lama !== undefined) existing.nopol_lama = sanitize(raw.nopol_lama).toUpperCase().slice(0, 32);
+        if (raw?.nama_pt) existing.nama_pt = sanitize(raw.nama_pt).slice(0, 120);
+        if (raw?.no_rangka) existing.no_rangka = sanitize(raw.no_rangka).slice(0, 64);
+        if (raw?.no_mesin) existing.no_mesin = sanitize(raw.no_mesin).slice(0, 64);
+        existing.merk_tipe = merkTipe;
+        if (raw?.jenis_kendaraan) existing.jenis_kendaraan = sanitize(raw.jenis_kendaraan).slice(0, 80);
+        if (raw?.tahun_pembuatan && Number.isFinite(Number(raw.tahun_pembuatan))) {
+          existing.tahun_pembuatan = Number(raw.tahun_pembuatan);
+        }
+        if (raw?.vendor_karoseri !== undefined) existing.vendor_karoseri = sanitize(raw.vendor_karoseri).slice(0, 120);
+        if (raw?.kapasitas !== undefined) existing.kapasitas = sanitize(raw.kapasitas).slice(0, 80);
+        existing.lokasi_penempatan = lokasiPenempatan;
+        existing.lokasi_fisik = sanitize(raw?.lokasi_fisik).slice(0, 120) || lokasiPenempatan;
+        if (raw?.status_distribusi) existing.status_distribusi = sanitize(raw.status_distribusi).slice(0, 120);
+        if (raw?.posisi_bpkb) existing.posisi_bpkb = sanitize(raw.posisi_bpkb).slice(0, 80);
+        if (raw?.pic_nama) existing.pic_nama = sanitize(raw.pic_nama).slice(0, 120);
+        if (raw?.pic_jabatan) existing.pic_jabatan = sanitize(raw.pic_jabatan).slice(0, 120);
+        if (validOpStatuses.includes(reqStatusOp)) existing.status_operasional = statusOp;
+        const reqKey = sanitize(raw?.status_kunci_cadangan) as SpareKeyStatus;
+        if (validKeyStatuses.includes(reqKey)) existing.status_kunci_cadangan = reqKey;
+        const reqStnk = sanitize(raw?.lokasi_stnk) as StnkLocation;
+        if (validStnkLocs.includes(reqStnk)) existing.lokasi_stnk = reqStnk;
+        if (raw?.km_terakhir !== undefined && Number.isFinite(Number(raw.km_terakhir)) && Number(raw.km_terakhir) > 0) {
+          existing.km_terakhir = Math.max(existing.km_terakhir, Number(raw.km_terakhir));
+        }
+        existing.updated_at = nowIso;
+        updatedCount++;
+      } else {
+        maxVehSeq = Math.max(maxVehSeq, db.vehicles.length) + 1;
+        maxAssetSeq = Math.max(maxAssetSeq, db.vehicles.length) + 1;
+        const idAvailable = rawId.length >= 2 && !db.vehicles.some((v) => v.vehicle_id.toLowerCase() === rawId.toLowerCase());
+        const newId = idAvailable ? rawId : `VH-2026-${String(maxVehSeq).padStart(4, '0')}`;
+        const kodeAset = sanitize(raw?.kode_aset).slice(0, 64) || (idAvailable ? rawId : `AST-GA-${String(maxAssetSeq).padStart(3, '0')}`);
+
+        const reqKey = sanitize(raw?.status_kunci_cadangan) as SpareKeyStatus;
+        const reqStnk = sanitize(raw?.lokasi_stnk) as StnkLocation;
+        const tahun = Number(raw?.tahun_pembuatan);
+
+        const created: VehicleMaster = {
+          vehicle_id: newId,
+          kode_aset: kodeAset,
+          nomor_polisi: nopol,
+          nopol_lama: sanitize(raw?.nopol_lama).toUpperCase().slice(0, 32),
+          nama_pt: sanitize(raw?.nama_pt).slice(0, 120) || 'PT. Gresik Industri Investama',
+          no_rangka: sanitize(raw?.no_rangka).slice(0, 64),
+          no_mesin: sanitize(raw?.no_mesin).slice(0, 64),
+          merk_tipe: merkTipe,
+          jenis_kendaraan: sanitize(raw?.jenis_kendaraan).slice(0, 80) || 'Mobil Operasional',
+          tahun_pembuatan: Number.isFinite(tahun) && tahun >= 1980 && tahun <= 2035 ? tahun : 2024,
+          vendor_karoseri: sanitize(raw?.vendor_karoseri).slice(0, 120) || '-',
+          kapasitas: sanitize(raw?.kapasitas).slice(0, 80),
+          lokasi_penempatan: lokasiPenempatan,
+          lokasi_fisik: sanitize(raw?.lokasi_fisik).slice(0, 120) || lokasiPenempatan,
+          status_distribusi: sanitize(raw?.status_distribusi).slice(0, 120) || 'Terkirim / Aktif di Dapur',
+          posisi_bpkb: sanitize(raw?.posisi_bpkb).slice(0, 80) || 'Kantor',
+          pic_nama: sanitize(raw?.pic_nama).slice(0, 120) || '-',
+          pic_jabatan: sanitize(raw?.pic_jabatan).slice(0, 120) || '-',
+          status_operasional: statusOp,
+          status_kunci_cadangan: validKeyStatuses.includes(reqKey) ? reqKey : 'Belum diperiksa',
+          lokasi_stnk: validStnkLocs.includes(reqStnk) ? reqStnk : 'Tidak Diketahui',
+          km_terakhir: Math.max(Number(raw?.km_terakhir || 0), 0),
+          tgl_periksa_terakhir: '',
+          is_archived: false,
+          updated_at: nowIso,
+        };
+        db.vehicles.push(created);
+        insertedCount++;
+
+        const noBpkb = sanitize(raw?.no_bpkb).slice(0, 120);
+        if (
+          noBpkb &&
+          noBpkb.toLowerCase() !== 'leasing' &&
+          !db.legalities.some((l) => l.vehicle_id === newId && l.jenis_dokumen === 'BPKB')
+        ) {
+          db.legalities.push({
+            legal_id: `LEG-BPKB-${newId}`.slice(0, 64),
+            vehicle_id: newId,
+            jenis_dokumen: 'BPKB',
+            nomor_dokumen: noBpkb,
+            vendor_penerbit: created.posisi_bpkb || 'Leasing / Finance',
+            tgl_terbit: `${created.tahun_pembuatan}-01-01`,
+            tgl_jatuh_tempo: `${created.tahun_pembuatan + 5}-01-01`,
+            lokasi_fisik: created.posisi_bpkb || 'Kantor',
+            status_dokumen: 'Aktif',
+            drive_file_url: '',
+            catatan: `${created.nama_pt} · Impor file (${created.nomor_polisi})`,
+          });
+        }
+      }
+    }
+
+    appendAudit(
+      ctx,
+      'MIGRATE',
+      'DB_Master_Kendaraan',
+      'IMPORT_FILE',
+      `Impor file armada (${mode}): ${insertedCount} unit baru, ${updatedCount} diperbarui, ${skippedCount} dilewati`
+    );
+    savePortalDb();
+    res.status(201).json({
+      ok: true,
+      insertedCount,
+      updatedCount,
+      skippedCount,
+      totalActiveVehicles: db.vehicles.filter((v) => !v.is_archived).length,
+    });
   });
 
   app.patch('/api/vehicles/:id', (req, res) => {
@@ -2692,8 +2979,19 @@ async function startServer() {
       return;
     }
 
+    const maxUserSeq = db.users.reduce((acc, u) => {
+      const match = String(u.user_id || '').match(/USR-(\d+)/i);
+      return match ? Math.max(acc, Number(match[1])) : acc;
+    }, db.users.length);
+    let nextSeq = maxUserSeq + 1;
+    let nextUserId = `USR-${String(nextSeq).padStart(3, '0')}`;
+    while (db.users.some((u) => u.user_id === nextUserId)) {
+      nextSeq += 1;
+      nextUserId = `USR-${String(nextSeq).padStart(3, '0')}`;
+    }
+
     const newUser = {
-      user_id: `USR-${String(db.users.length + 1).padStart(3, '0')}`,
+      user_id: nextUserId,
       username,
       email,
       nama_lengkap: nama,
@@ -2706,7 +3004,7 @@ async function startServer() {
     authStore.credentials[newUser.user_id] = hashPassword(password);
     appendAudit(ctx, 'CREATE', 'DB_User_Role', newUser.user_id, `Tambah akun ${username} (${role})`);
     saveAuthStore();
-    savePortalDb();
+    savePortalDb(false, true);
     res.status(201).json({ ...newUser, has_password: true });
   });
 
@@ -2740,7 +3038,7 @@ async function startServer() {
     }
     user.updated_at = new Date().toISOString();
     appendAudit(ctx, 'UPDATE', 'DB_User_Role', user.user_id, `Perbarui akun ${user.username} (${user.role})`);
-    savePortalDb();
+    savePortalDb(false, true);
     res.json({ ...user, has_password: Boolean(authStore.credentials[user.user_id]) });
   });
 
@@ -3041,7 +3339,8 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
-  await pullFromGasBridgeOnBoot();
+  bootRestorePromise = pullFromGasBridgeOnBoot(false).then(() => undefined);
+  await ensureBootRestored();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Fleet & HRGA Portal 2026 running on http://0.0.0.0:${PORT}`);

@@ -67,7 +67,7 @@ function doPost(e) {
       return handleJsonBridgePull_(e, body);
     }
     if (body.action === 'syncSnapshot' && body.data) {
-      return handleJsonBridgeSync_(body.data);
+      return handleJsonBridgeSync_(body.data, body.credentials, body.developerClaimed);
     }
     return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Unknown action' }))
       .setMimeType(ContentService.MimeType.JSON);
@@ -100,13 +100,27 @@ function handleJsonBridgePull_(e, body) {
     auditLogs: readSheetObjects_('DB_Audit_Log'),
     users: readSheetObjects_('DB_User_Role'),
     references: readSheetObjects_('DB_Referensi'),
-    configs: readSheetObjects_('DB_Config')
+    configs: readSheetObjects_('DB_Config'),
+    hrCases: readSheetObjects_('DB_Case_Umum'),
+    hrCaseDiscussions: readSheetObjects_('DB_Diskusi_Case')
   };
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, data: data }))
-    .setMimeType(ContentService.MimeType.JSON);
+  let credentials = {};
+  try {
+    const rawCreds = props.getProperty('PORTAL_AUTH_CREDENTIALS_JSON');
+    if (rawCreds) credentials = JSON.parse(rawCreds) || {};
+  } catch (parseErr) {
+    credentials = {};
+  }
+  const developerClaimed = props.getProperty('PORTAL_DEVELOPER_CLAIMED') === 'true';
+  return ContentService.createTextOutput(JSON.stringify({
+    ok: true,
+    data: data,
+    credentials: credentials,
+    developerClaimed: developerClaimed
+  })).setMimeType(ContentService.MimeType.JSON);
 }
 
-function handleJsonBridgeSync_(snapshot) {
+function handleJsonBridgeSync_(snapshot, credentials, developerClaimed) {
   const lock = LockService.getScriptLock();
   lock.waitLock(CONFIG_SYS.LOCK_TIMEOUT_MS);
   try {
@@ -126,10 +140,13 @@ function handleJsonBridgeSync_(snapshot) {
       DB_Audit_Log: snapshot.auditLogs || [],
       DB_User_Role: snapshot.users || [],
       DB_Referensi: snapshot.references || [],
-      DB_Config: snapshot.configs || []
+      DB_Config: snapshot.configs || [],
+      DB_Case_Umum: snapshot.hrCases || [],
+      DB_Diskusi_Case: snapshot.hrCaseDiscussions || []
     };
     Object.keys(map).forEach(function (sheetName) {
       const headers = SCHEMA_HEADERS[sheetName];
+      if (!headers) return;
       const sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
       const rows = map[sheetName].map(function (obj) {
         return headers.map(function (h) {
@@ -140,6 +157,13 @@ function handleJsonBridgeSync_(snapshot) {
       const matrix = [headers].concat(rows);
       sheet.getRange(1, 1, matrix.length, headers.length).setValues(matrix);
     });
+    const props = PropertiesService.getScriptProperties();
+    if (credentials && typeof credentials === 'object') {
+      props.setProperty('PORTAL_AUTH_CREDENTIALS_JSON', JSON.stringify(credentials));
+    }
+    if (developerClaimed !== undefined) {
+      props.setProperty('PORTAL_DEVELOPER_CLAIMED', developerClaimed ? 'true' : 'false');
+    }
     return ContentService.createTextOutput(JSON.stringify({ ok: true, syncedAt: new Date().toISOString() }))
       .setMimeType(ContentService.MimeType.JSON);
   } finally {

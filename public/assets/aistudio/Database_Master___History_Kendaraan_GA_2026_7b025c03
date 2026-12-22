@@ -1,0 +1,56 @@
+ID Unit,Nopol Aktif,Nopol Lama,Kategori,Jenis / Merk Kendaraan,Tipe Bodi,Tahun,Warna,No. Rangka,No. Mesin,Pemilik / PT,Pemegang Asset,No. BPKB,Posisi BPKB,Lokasi / Dapur Terkini,Karoseri / Ket.
+GA-001,W 8044 QJ,N 9511 CL,R4,Daihatsu Gran Max,Box,2021,Putih Silver,,,PT. Indo Purnama Investama / GII,Bpk. Deddy,W-07044347,Leasing,Dapur Candi 1,Bp. Ulum
+GA-002,W 8047 QJ,L 9879 CH,R4,Suzuki Carry (AEV415P),Box,2021,Putih,,,PT. Indo Purnama Investama / GII,Bpk. Deddy,W-07044350,Leasing,Dapur Bekasi,Bp. Ulum
+GA-003,W 8037 QJ,B 9139 JCB,R4,Suzuki Carry (AEV415P),Box,2022,Silky Silver / Abu-abu,,,PT. Indo Purnama Investama / GII,Bpk. Deddy,W-07044334,Leasing,Dapur Bekasi,Bp. Imron
+GA-004,W 8411 QJ,BK 8331 EL,R4,Daihatsu Gran Max,Box,2018,Putih Silver,,,PT. Indo Purnama Investama,Bpk. Deddy,W-07370089,Graha,Kantor Porong / Candi 2,Bp. Imron
+GA-005,W 8114 QJ,,R4,Daihatsu Gran Max,Box,2018,Putih,,,PT. Gresik Industri Investama,,,,Sunbiz,
+GA-006,W 8040 QJ,B 9511 FAZ,R4,Suzuki Carry,Pickup,2022,Abu-abu Metalik,,,PT. Gresik Industri Investama,,W-07044342,Leasing,Kantor Porong (Ops Material),Asuransi Ada
+GA-007,W 8045 QJ,B 9867 KAT,R4,Suzuki Carry,Pickup,2020,Hitam,,,PT. Gresik Industri Investama,,W-07044348,Leasing,Dapur Candi 2,Bp. Ulum
+GA-008,W 8060 QJ,B 9342 TCO,R4,Suzuki Carry,Box,2020,Putih,,,PT. Gresik Industri Investama,,W-07044460,Leasing,Dapur Bekasi,Jaya Mahe
+GA-009,W 8059 QJ,B 9967 KAU,R4,Suzuki Carry,Pickup,2021,Abu-abu,,,PT. Gresik Industri Investama,,W-07044459,Leasing,Kantor Porong (Cadangan),Jaya Mahe
+GA-010,W 8046 QJ,B 9359 TCO,R4,Suzuki Carry (AEV415P),Box,2020,Hitam Silver / Putih,,,PT. Gresik Industri Investama,,W-07044349,Leasing,Dapur Bekasi,Jaya Abadi
+GA-011,W 8062 QJ,B 9503 TAY,R4,Suzuki Carry,Pickup,2021,Putih,,,PT. Gresik Industri Investama,,W-07044462,Leasing,Dapur Candi 2,Bp. Ulum
+GA-012,W 8042 QJ,B 9434 BCX,R4,Daihatsu Gran Max / Suzuki,Delivery Van / Box,2019,Putih / Hitam Silver,,,PT. Gresik Industri Investama,,W-07044345,Leasing,Dapur Sepande,Jaya Abadi
+GA-013,W 8038 QJ,B 9739 PAK,R4,Suzuki Carry,Pickup,2020,Abu-abu,,,PT. Gresik Industri Investama,,W-07044335,Leasing,Dapur Kolursari 1,Bp. Ulum
+GA-014,W 8039 QJ,B 9996 WAI,R4,Suzuki Carry,Pickup,2022,Putih,,,PT. Gresik Industri Investama,,W-07044337,Leasing,Dapur C3,Bp. Ulum
+GA-015,W 8061 QJ,B 9367 BAW,R4,Suzuki Carry,Pickup,2021,Putih,,,PT. Gresik Industri Investama,,W-07044461,Leasing,Dapur Candi 1,Bp. Ulum
+GA-016,W 8041 QJ,B 9108 PCR,R4,Daihatsu Gran Max,Box,2021,Putih,,,PT. Gresik Industri Investama,,W-07044344,Leasing,Kantor Porong (Cadangan),Jaya Abadi
+GA-017,W 8043 QJ,N 8052 CL,R4,Daihatsu Gran Max / Carry,Pickup,2021,Hitam,,,PT. Gresik Industri Investama,,W-07044346,Leasing,Dapur C3,Jaya Mahe
+GA-018,W 8048 QJ,B 9239 PCQ,R4,Daihatsu Gran Max,Box,2020,Putih,,,PT. Gresik Industri Investama,,W-07044351,Leasing,Dapur Kolursari 1,Jaya Abadi
+GA-019,W 1194 OG,L 1579 ABM,R4,Daihatsu Gran Max,Minibus,2022,Putih,,,PT. Gresik Industri Investama,,W-07241437,Leasing,Ops Staff / Sunbiz,Asuransi Ada
+GA-020,W 1195 OG,L 1208 ABJ,R4,Daihatsu Gran Max,Minibus,2022,Putih,,,PT. Gresik Industri Investama,,W-07241438,Leasing,Sunbiz,Asuransi Ada
+GA-021,N 8707 WY,B 9403 TCO,R4,Suzuki Carry (AEV415C),Box,2020,Putih,,,CV. Difah Anugrah Abadi,Bu Diah,W-07110997,Leasing,Dapur Tambakrejo / Kaliurang,Jaya Abadi
+GA-022,N 8713 WY,B 9363 TCO,R4,Suzuki Carry,Box,2020,Putih,,,CV. Difah Anugrah Abadi,Bu Diah,W-07167490,Leasing,Dapur Tambakrejo / Sukorejo,Jaya Abadi
+GA-023,N 8706 WY,B 9370 TCO,R4,Suzuki Carry,Box,2020,Putih,,,CV. Difah Anugrah Abadi,Bu Diah,W-07110998,Leasing,Dapur Tambakrejo / Kaliurang,Jaya Abadi
+GA-024,L 8206 VO,B 9044 SCI,R4,Daihatsu Gran Max,Box,2020,Hitam,,,CV. Kartika Dwi Anugrah Abadi,P. Nanang,W-07200997,Leasing,Dapur Margorejo,Jaya Abadi
+GA-025,L 8207 VO,B 9344 TCO,R4,Suzuki Carry (AEV415C),Box,2020,Putih,,,CV. Kartika Dwi Anugrah Abadi,P. Nanang,W-07200998,Leasing,Dapur Kupang,Jaya Mahe
+GA-026,L 8208 VO,F 8551 HK,R4,Suzuki Carry,Pickup Box,2020,Putih Silver,,,CV. Kartika Dwi Anugrah Abadi,P. Nanang,W-07200999,Leasing,Dapur Margorejo,Jaya Mahe
+GA-027,L 8205 VO,N 9704 WC,R4,Daihatsu Gran Max,Box,2021,Hitam,,,CV. Kartika Dwi Anugrah Abadi,P. Nanang,W-07200996,Leasing,Dapur Kupang,Jaya Mahe
+GA-028,N 1228 TK,,R4,Toyota Rush,SUV / Minibus,2022,Putih,,,Shanty Lila,,,,Bangil,
+GA-029,W 8189 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276457,K15BT1748071,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Sepande,Karoseri P. Ulum (Selesai)
+GA-030,W 8191 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ277084,K15BT1748698,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Sukorejo,Karoseri P. Ulum (Selesai)
+GA-031,W 8192 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276356,K15BT1748063,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Pekarungan,Karoseri P. Ulum (Selesai)
+GA-032,W 8196 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276482,K15BT1748004,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Pool / Proses Karoseri,Karoseri P. Ulum (Proses)
+GA-033,W 8197 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276656,K15BT1748068,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Sukorejo,Karoseri P. Ulum (Selesai)
+GA-034,W 8198 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ277144,K15BT1748891,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Randusari,Karoseri P. Ulum (Selesai)
+GA-035,W 8199 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ277116,K15BT1748808,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Kejayan,Karoseri P. Ulum (Selesai)
+GA-036,W 8201 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276352,K15BT1747964,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Randusari,Karoseri P. Ulum (Selesai)
+GA-037,W 8202 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276504,K15BT1748052,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Pekarungan,Karoseri P. Ulum (Selesai)
+GA-038,W 8203 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276508,K15BT1748055,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Pool / Karoseri,Karoseri P. Ulum
+GA-039,W 8204 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276514,K15BT1747824,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Kejayan,Karoseri P. Ulum (Selesai)
+GA-040,W 8205 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276738,K15BT1748119,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Gempeng,Karoseri Jaya Mahe
+GA-041,W 8206 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276519,K15BT1748105,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Gempeng,Karoseri P. Ulum (Selesai)
+GA-042,W 8233 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276713,K15BT1748235,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Pool / Karoseri,Karoseri Jaya Mahe
+GA-043,W 8234 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ276342,K15BT1747764,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Panggung Rejo,Karoseri P. Ulum (Proses)
+GA-044,W 8235 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ277138,K15BT1748922,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Panggung Rejo,Karoseri P. Ulum (Proses)
+GA-045,W 8237 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ279042,K15BT1752446,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Pool / Karoseri,Karoseri P. Ulum
+GA-046,W 8238 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ279037,K15BT1752368,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Pool / Karoseri,Karoseri P. Ulum
+GA-047,W 8239 QE,,R4,Suzuki New Carry,Pickup,2026,Hitam,MHYHDC61TTJ276856,K15BT1748464,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Kelopo 10,Karoseri Jaya Mahe
+GA-048,W 8240 QE,,R4,Suzuki New Carry,Pickup,2026,Hitam,MHYHDC61TTJ276893,K15BT1748604,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Kelopo 10,Karoseri Jaya Mahe
+GA-049,W 8241 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ277108,K15BT1748834,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Pool / Proses Karoseri,Karoseri P. Ulum (Proses)
+GA-050,W 8242 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ277922,K15BT1750311,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Pool / Karoseri,Karoseri P. Ulum
+GA-051,W 8243 QE,,R4,Suzuki New Carry,Pickup,2026,Putih,MHYHDC61TTJ277637,K15BT1749752,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Pool / Karoseri,Karoseri P. Ulum
+GA-052,W 8276 QE,,R4,Suzuki New Carry,Pickup,2026,Hitam,MHYHDC61TTJ276828,K15BT1748594,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Dapur Plumbungan,Karoseri Jaya Mahe
+GA-053,W 8277 QE,,R4,Suzuki New Carry,Pickup,2026,Hitam,MHYHDC61TTJ276710,K15BT1748439,PT. Gresik Industri Investama,Leasing,Leasing,Leasing,Pool / Karoseri,Karoseri Jaya Mahe
+GA-054,N 5614 TCD,,R2,Yamaha Mio,Motor,,,,,,Rosmiati (SPPI),,,Dapur Sepande,
+GA-055,N 5220 XN,,R2,Yamaha Mio,Motor,,,,,,Fadil (SPPI),,,,

@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: fleet-hrga-portal-2026
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORTAL_AUTH_SECRET
+        generateValue: true
+      - key: PUBLIC_APP_URL
+        sync: false
+      - key: GAS_WEBAPP_URL
+        sync: false
+      - key: GAS_BRIDGE_SECRET
+        sync: false
+      - key: DEVELOPER_PASSCODE
+        sync: false
